@@ -1,18 +1,22 @@
 import asyncio
+import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx2
+import jwt
 import pytest
 import uvicorn
 from claude_agent_sdk import ClaudeAgentOptions, CLIConnectionError, ResultMessage, SystemMessage
+from cryptography.hazmat.primitives.asymmetric import rsa
 from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.server.mcpserver.exceptions import ToolError
 
 import server
 
-TOKEN = "test-token-0123456789-abcdefghij-KLMNOP_"
 SAFE_INIT = SystemMessage(subtype="init", data={"tools": ["Glob", "Grep", "Read"], "mcp_servers": []})
 
 
@@ -290,14 +294,41 @@ def test_validate_question():
 
 # --- Configuration and Claude Code options ---------------------------------------------------
 
+PUBLIC_URL = "https://box.example.ts.net:8443/mcp"
+ISSUER = "https://auth.example.com"
+AUDIENCE = "401066624171376982"
+CLIENT_ID = "401066671885844822"
+USER_ID = "398612014039040342"
+
 
 def make_env(tmp_path, **overrides):
-    env = {"PROJECT_DIR": str(tmp_path), "SECRET_TOKEN": TOKEN, "PORT": "9000", **overrides}
+    env = {
+        "PROJECT_DIR": str(tmp_path),
+        "PORT": "9000",
+        "PUBLIC_URL": PUBLIC_URL,
+        "AUTH_ISSUER": ISSUER,
+        "AUTH_AUDIENCE": AUDIENCE,
+        "AUTH_CLIENT_ID": CLIENT_ID,
+        "ALLOWED_USER_ID": USER_ID,
+        **overrides,
+    }
     return {key: value for key, value in env.items() if value is not None}
 
 
+def make_config(tmp_path):
+    return server.load_config(make_env(tmp_path))
+
+
 def test_load_config_accepts_valid_values(tmp_path):
-    assert server.load_config(make_env(tmp_path)) == server.Config(tmp_path.resolve(), TOKEN, 9000)
+    assert make_config(tmp_path) == server.Config(
+        project_dir=tmp_path.resolve(),
+        port=9000,
+        public_url=PUBLIC_URL,
+        auth_issuer=ISSUER,
+        auth_audience=AUDIENCE,
+        auth_client_id=CLIENT_ID,
+        allowed_user_id=USER_ID,
+    )
 
 
 def test_port_defaults_to_8765(tmp_path):
@@ -314,11 +345,18 @@ def test_broad_project_dir_is_allowed(tmp_path, folder):
     [
         ({"PROJECT_DIR": None}, "PROJECT_DIR is not set"),
         ({"PROJECT_DIR": "/does/not/exist"}, "not a directory"),
-        ({"SECRET_TOKEN": None}, "SECRET_TOKEN"),
-        ({"SECRET_TOKEN": "too-short"}, "SECRET_TOKEN"),
-        ({"SECRET_TOKEN": "a" * 40 + "/../x"}, "SECRET_TOKEN"),
         ({"PORT": "http"}, "PORT"),
         ({"PORT": "70000"}, "PORT"),
+        ({"PUBLIC_URL": None}, "PUBLIC_URL"),
+        ({"PUBLIC_URL": "http://box.example.ts.net:8443/mcp"}, "PUBLIC_URL"),
+        ({"PUBLIC_URL": "https://box.example.ts.net:8443"}, "MCP path"),
+        ({"PUBLIC_URL": "https://box.example.ts.net:8443/mcp/"}, "PUBLIC_URL"),
+        ({"PUBLIC_URL": "https://box.example.ts.net/mcp?token=x"}, "PUBLIC_URL"),
+        ({"AUTH_ISSUER": None}, "AUTH_ISSUER"),
+        ({"AUTH_ISSUER": "https://auth.example.com/"}, "AUTH_ISSUER"),
+        ({"AUTH_AUDIENCE": None}, "AUTH_AUDIENCE"),
+        ({"AUTH_CLIENT_ID": "a b"}, "AUTH_CLIENT_ID"),
+        ({"ALLOWED_USER_ID": ""}, "ALLOWED_USER_ID"),
     ],
 )
 def test_load_config_rejects_bad_values(tmp_path, overrides, message):
@@ -344,82 +382,173 @@ def test_options_are_read_only_and_isolated(tmp_path):
     assert options.setting_sources == []
     assert options.strict_mcp_config is True
     assert options.env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
-    assert options.env["SECRET_TOKEN"] == ""
     assert options.system_prompt["preset"] == "claude_code"
     assert "read aloud" in options.system_prompt["append"]
 
 
-# --- Secret path guard -----------------------------------------------------------------------
+# --- Token verification ----------------------------------------------------------------------
+
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+KID = "key-1"
 
 
-async def call_guard(path, scope_type="http"):
-    seen, sent = [], []
+def jwks(*pairs):
+    keys = []
+    for key, kid in pairs:
+        jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+        keys.append({**jwk, "kid": kid, "use": "sig", "alg": "RS256"})
+    return {"keys": keys}
 
-    async def inner(scope, receive, send):
-        seen.append(scope)
-        if scope["type"] == "http":
-            await send({"type": "http.response.start", "status": 200, "headers": []})
-            await send({"type": "http.response.body", "body": b"ok"})
 
-    async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
+def make_token(*, key=KEY, headers=None, algorithm="RS256", drop=(), **overrides):
+    now = int(time.time())
+    claims = {
+        "iss": ISSUER,
+        "aud": [CLIENT_ID, AUDIENCE],
+        "sub": USER_ID,
+        "client_id": CLIENT_ID,
+        "iat": now,
+        "exp": now + 600,
+        "scope": "openid offline_access",
+        **overrides,
+    }
+    for name in drop:
+        claims.pop(name)
+    return jwt.encode(claims, key, algorithm=algorithm, headers={"kid": KID, **(headers or {})})
 
-    async def send(message):
-        sent.append(message)
 
-    raw_path = path.encode("utf-8", "replace")
-    scope = {"type": scope_type, "path": path, "raw_path": raw_path, "method": "POST", "headers": []}
-    await server.SecretPathGuard(inner, f"/mcp/{TOKEN}")(scope, receive, send)
-    return seen, sent
+class FakeKeySource:
+    def __init__(self, key_set):
+        self.key_set = key_set
+        self.calls = 0
+        self.error = None
+
+    async def __call__(self):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return self.key_set
+
+
+def make_verifier(source=None):
+    source = source or FakeKeySource(jwks((KEY, KID)))
+    keys = server.SigningKeys(source)
+    verifier = server.ZitadelTokenVerifier(
+        issuer=ISSUER, audience=AUDIENCE, client_id=CLIENT_ID, allowed_user_id=USER_ID, keys=keys
+    )
+    return verifier, source
 
 
 @pytest.mark.anyio
-async def test_guard_forwards_the_secret_path_as_mcp():
-    seen, sent = await call_guard(f"/mcp/{TOKEN}")
-    assert [(s["path"], s["raw_path"]) for s in seen] == [("/mcp", b"/mcp")]
-    assert sent[0]["status"] == 200
+async def test_valid_token_is_accepted():
+    verifier, _ = make_verifier()
+    access = await verifier.verify_token(make_token())
+    assert access.subject == USER_ID
+    assert access.client_id == CLIENT_ID
+    assert access.scopes == ["openid", "offline_access"]
+    assert access.claims == {"iss": ISSUER}
+
+
+@pytest.mark.anyio
+async def test_azp_is_accepted_when_client_id_is_absent():
+    verifier, _ = make_verifier()
+    assert await verifier.verify_token(make_token(drop=("client_id",), azp=CLIENT_ID))
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "path",
+    "token_kwargs, reason",
     [
-        "/",
-        "/mcp",
-        "/mcp/",
-        f"/mcp/{TOKEN}/",
-        f"/mcp/{TOKEN}x",
-        f"/mcp/{TOKEN[:-1]}",
-        f"/MCP/{TOKEN}",
-        f"/x/mcp/{TOKEN}",
-        "/mcp/é\udcff",
+        ({"iss": "https://evil.example.com"}, "issuer"),
+        ({"aud": [CLIENT_ID, "other-project"]}, "Audience"),
+        ({"exp": int(time.time()) - 60}, "expired"),
+        ({"sub": "someone-else"}, "is not allowed"),
+        ({"client_id": "other-client"}, "client"),
+        ({"drop": ("client_id",)}, "client"),
+        ({"drop": ("exp",)}, "exp"),
+        ({"drop": ("sub",)}, "sub"),
+        ({"key": OTHER_KEY}, "Signature"),
+        ({"headers": {"kid": "unknown"}}, "unknown key ID"),
+        ({"algorithm": "HS256", "key": "x" * 32}, "algorithm"),
+        ({"algorithm": "none", "key": None}, "algorithm"),
     ],
 )
-async def test_guard_returns_404_for_any_other_path_without_logging_it(path, caplog):
-    with caplog.at_level(logging.DEBUG):
-        seen, sent = await call_guard(path)
-    assert seen == []
-    assert sent[0]["status"] == 404
-    assert TOKEN[:12] not in caplog.text
-
-
-@pytest.mark.anyio
-async def test_guard_logs_rejected_paths_with_token_parts_redacted(caplog):
+async def test_bad_tokens_are_rejected_and_logged(token_kwargs, reason, caplog):
+    verifier, _ = make_verifier()
+    token = make_token(**token_kwargs)
     with caplog.at_level(logging.WARNING, logger="ask_claude_code"):
-        await call_guard(f"/.well-known/oauth-protected-resource/mcp/{TOKEN}")
-        await call_guard(f"/mcp/{TOKEN}/")
-    assert f"Rejected POST /.well-known/oauth-protected-resource/mcp/<{len(TOKEN)} chars>" in caplog.text
-    assert f"Rejected POST /mcp/<{len(TOKEN)} chars>/" in caplog.text
-    assert TOKEN not in caplog.text
+        assert await verifier.verify_token(token) is None
+    assert reason in caplog.text
+    assert token not in caplog.text
 
 
 @pytest.mark.anyio
-async def test_guard_passes_lifespan_and_closes_websockets():
-    seen, _ = await call_guard("", scope_type="lifespan")
-    assert [s["type"] for s in seen] == ["lifespan"]
-    seen, sent = await call_guard(f"/mcp/{TOKEN}", scope_type="websocket")
-    assert seen == []
-    assert sent == [{"type": "websocket.close", "code": 1008}]
+@pytest.mark.parametrize("token", ["", "not-a-jwt", "a.b.c"])
+async def test_garbage_is_rejected(token):
+    verifier, _ = make_verifier()
+    assert await verifier.verify_token(token) is None
+
+
+@pytest.mark.anyio
+async def test_key_fetch_failure_rejects_the_token(caplog):
+    source = FakeKeySource(jwks((KEY, KID)))
+    source.error = httpx2.ConnectError("down")
+    verifier, _ = make_verifier(source)
+    with caplog.at_level(logging.ERROR, logger="ask_claude_code"):
+        assert await verifier.verify_token(make_token()) is None
+    assert "Could not load the issuer's signing keys" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_unknown_key_ids_refetch_at_most_once_per_interval():
+    now = [1000.0]
+    source = FakeKeySource(jwks((KEY, KID)))
+    keys = server.SigningKeys(source, min_refresh_seconds=60, clock=lambda: now[0])
+    assert await keys.get(KID) is not None
+    assert await keys.get(KID) is not None
+    for _ in range(5):
+        assert await keys.get("random") is None
+    assert source.calls == 1
+    now[0] += 61
+    source.key_set = jwks((KEY, KID), (OTHER_KEY, "key-2"))
+    assert await keys.get("key-2") is not None
+    assert source.calls == 2
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.body
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        ({"issuer": "https://auth.example.com/", "jwks_uri": "https://auth.example.com/keys"}, "calls itself"),
+        ({"issuer": ISSUER, "jwks_uri": "http://auth.example.com/keys"}, "jwks_uri"),
+        ({"issuer": ISSUER}, "jwks_uri"),
+    ],
+)
+def test_discovery_rejects_a_mismatched_issuer_or_insecure_keys(body, message):
+    with pytest.raises(server.ConfigError, match=message):
+        server.discover_jwks_uri(ISSUER, http_get=lambda url, timeout: FakeResponse(body))
+
+
+def test_discovery_returns_the_key_set_url():
+    seen = []
+
+    def http_get(url, timeout):
+        seen.append(url)
+        return FakeResponse({"issuer": ISSUER, "jwks_uri": f"{ISSUER}/oauth/v2/keys"})
+
+    assert server.discover_jwks_uri(ISSUER, http_get=http_get) == f"{ISSUER}/oauth/v2/keys"
+    assert seen == [f"{ISSUER}/.well-known/openid-configuration"]
 
 
 # --- MCP tools and the HTTP endpoint ---------------------------------------------------------
@@ -477,37 +606,63 @@ async def serve(app):
         await task
 
 
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+}
+ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
 @pytest.mark.anyio
-async def test_http_endpoint_answers_only_at_the_secret_path():
+async def test_http_endpoint_requires_a_valid_token(tmp_path):
     stub = StubSession()
-    async with serve(server.build_app(TOKEN, stub)) as base:
-        async with Client(f"{base}/mcp/{TOKEN}") as client:
+    verifier, _ = make_verifier()
+    app = server.build_app(make_config(tmp_path), stub, verifier)
+    async with serve(app) as base:
+        headers = {"Authorization": f"Bearer {make_token()}"}
+        async with (
+            httpx2.AsyncClient(headers=headers) as http,
+            Client(streamable_http_client(f"{base}/mcp", http_client=http)) as client,
+        ):
             answer = await client.call_tool("ask_claude_code", {"question": "hi"})
             assert answer.content[0].text == "answer to hi"
+
         async with httpx2.AsyncClient() as http:
-            assert (await http.post(f"{base}/mcp/wrong-token", json={})).status_code == 404
-            assert (await http.post(f"{base}/mcp", json={})).status_code == 404
+            missing = await http.post(f"{base}/mcp", json=INITIALIZE, headers=ACCEPT)
+            assert missing.status_code == 401
+            # claude.ai starts sign-in only from a 401 that points at the protected resource metadata.
+            metadata_url = "https://box.example.ts.net:8443/.well-known/oauth-protected-resource/mcp"
+            assert f'resource_metadata="{metadata_url}"' in missing.headers["www-authenticate"]
+
+            for bad in [make_token(sub="someone-else"), make_token(key=OTHER_KEY), "garbage"]:
+                rejected = await http.post(
+                    f"{base}/mcp", json=INITIALIZE, headers={**ACCEPT, "Authorization": f"Bearer {bad}"}
+                )
+                assert rejected.status_code == 401
+
+            metadata = (await http.get(f"{base}/.well-known/oauth-protected-resource/mcp")).json()
+            assert metadata["resource"] == PUBLIC_URL
+            assert metadata["authorization_servers"] == [ISSUER]
+
             assert (await http.get(f"{base}/")).status_code == 404
-            # DNS-rebinding check: a tunnel must rewrite Host to localhost:<port> (--http-host-header).
-            port = base.rsplit(":", 1)[1]
-            initialize = {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": "2025-06-18",
-                    "capabilities": {},
-                    "clientInfo": {"name": "t", "version": "1"},
-                },
-            }
-            accept = {"Accept": "application/json, text/event-stream"}
-            public_host = await http.post(
-                f"{base}/mcp/{TOKEN}", json=initialize, headers={**accept, "Host": "abc.trycloudflare.com"}
-            )
-            assert public_host.status_code == 421
-            rewritten_host = await http.post(
-                f"{base}/mcp/{TOKEN}", json=initialize, headers={**accept, "Host": f"localhost:{port}"}
-            )
-            assert rewritten_host.status_code == 200
+            assert (await http.post(f"{base}/mcp/extra", json={})).status_code == 404
     assert stub.questions == ["hi"]
     assert stub.closed
+
+
+@pytest.mark.anyio
+async def test_only_local_and_public_hosts_pass_the_dns_rebinding_check(tmp_path):
+    verifier, _ = make_verifier()
+    app = server.build_app(make_config(tmp_path), StubSession(), verifier)
+    async with serve(app) as base:
+        auth = {**ACCEPT, "Authorization": f"Bearer {make_token()}"}
+        async with httpx2.AsyncClient() as http:
+            for host, status in [
+                ("box.example.ts.net:8443", 200),
+                ("box.example.ts.net", 200),
+                ("evil.example.com", 421),
+            ]:
+                response = await http.post(f"{base}/mcp", json=INITIALIZE, headers={**auth, "Host": host})
+                assert response.status_code == status, host

@@ -2,23 +2,25 @@
 
 Every question goes to ONE long-lived, read-only Claude Code session (Claude Agent SDK),
 so follow-up questions keep their context. The MCP endpoint (Streamable HTTP) listens on
-127.0.0.1 and answers only at /mcp/<SECRET_TOKEN>; every other path gets a 404.
+127.0.0.1 and accepts only Zitadel access tokens (JWT) issued to one client for one user.
 """
 
 from __future__ import annotations
 
 import asyncio
-import hmac
 import logging
 import os
 import re
 import time
-from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
+import httpx2
+import jwt
 import uvicorn
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -28,40 +30,27 @@ from claude_agent_sdk import (
     SystemMessage,
 )
 from dotenv import load_dotenv
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
-from starlette.responses import PlainTextResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp
 
 log = logging.getLogger("ask_claude_code")
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-INNER_MCP_PATH = "/mcp"
 QUESTION_TIMEOUT_SECONDS = 120
 CLEANUP_TIMEOUT_SECONDS = 15
 MAX_QUESTION_CHARS = 4000
-TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32,}")
-# Path parts that may appear in the log for rejected requests; anything else is shown as its length.
-LOGGABLE_PATH_PARTS = frozenset(
-    {
-        "",
-        "mcp",
-        "sse",
-        "messages",
-        ".well-known",
-        "oauth-protected-resource",
-        "oauth-authorization-server",
-        "openid-configuration",
-        "register",
-        "authorize",
-        "token",
-        "favicon.ico",
-        "robots.txt",
-    }
-)
+ID_RE = re.compile(r"[A-Za-z0-9@._-]{1,128}")
+JWT_ALGORITHMS = ["RS256"]
+JWT_LEEWAY_SECONDS = 10
+JWKS_MIN_REFRESH_SECONDS = 60
+HTTP_TIMEOUT_SECONDS = 10
 
 # The only tools the session has. With permission_mode="dontAsk", Claude Code denies any
 # read outside PROJECT_DIR (symlinks included) instead of asking, so reads stay in the project.
@@ -144,12 +133,16 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class Config:
     project_dir: Path
-    secret_token: str
     port: int
+    public_url: str  # the connector URL entered in claude.ai, e.g. https://host.ts.net:8443/mcp
+    auth_issuer: str  # Zitadel instance URL
+    auth_audience: str  # Zitadel project ID
+    auth_client_id: str  # Zitadel application client ID
+    allowed_user_id: str  # the only Zitadel user ID that may connect
 
 
 def load_config(env: Mapping[str, str] = os.environ) -> Config:
-    """Read and validate PROJECT_DIR, SECRET_TOKEN and PORT."""
+    """Read and validate the settings from the environment (.env)."""
     project_raw = env.get("PROJECT_DIR", "").strip()
     if not project_raw:
         raise ConfigError("PROJECT_DIR is not set.")
@@ -157,17 +150,36 @@ def load_config(env: Mapping[str, str] = os.environ) -> Config:
     if not project_dir.is_dir():
         raise ConfigError(f"PROJECT_DIR is not a directory: {project_dir}")
 
-    token = env.get("SECRET_TOKEN", "")
-    if not TOKEN_RE.fullmatch(token):
-        raise ConfigError(
-            "SECRET_TOKEN must be at least 32 characters of A-Z, a-z, 0-9, '_' or '-'. Generate one with: "
-            "python3 -c 'import secrets; print(secrets.token_urlsafe(32))'"
-        )
-
     port_raw = env.get("PORT", str(DEFAULT_PORT)).strip()
     if not port_raw.isdigit() or not 1 <= int(port_raw) <= 65535:
         raise ConfigError(f"PORT must be a number from 1 to 65535, got {port_raw!r}.")
-    return Config(project_dir=project_dir, secret_token=token, port=int(port_raw))
+
+    return Config(
+        project_dir=project_dir,
+        port=int(port_raw),
+        public_url=_https_url(env, "PUBLIC_URL", path_required=True),
+        auth_issuer=_https_url(env, "AUTH_ISSUER", path_required=False),
+        auth_audience=_identifier(env, "AUTH_AUDIENCE"),
+        auth_client_id=_identifier(env, "AUTH_CLIENT_ID"),
+        allowed_user_id=_identifier(env, "ALLOWED_USER_ID"),
+    )
+
+
+def _https_url(env: Mapping[str, str], name: str, *, path_required: bool) -> str:
+    value = env.get(name, "").strip()
+    parts = urlsplit(value)
+    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment or value.endswith("/"):
+        raise ConfigError(f"{name} must be an https:// URL without a query, fragment or trailing slash, got {value!r}.")
+    if path_required and not parts.path:
+        raise ConfigError(f"{name} must include the MCP path, for example https://host.ts.net:8443/mcp.")
+    return value
+
+
+def _identifier(env: Mapping[str, str], name: str) -> str:
+    value = env.get(name, "").strip()
+    if not ID_RE.fullmatch(value):
+        raise ConfigError(f"{name} must be a Zitadel ID (letters, digits, '@', '.', '_' or '-'), got {value!r}.")
+    return value
 
 
 def build_options(project_dir: Path) -> ClaudeAgentOptions:
@@ -182,8 +194,7 @@ def build_options(project_dir: Path) -> ClaudeAgentOptions:
         # Ignore ~/.claude and project settings (hooks, permission rules, plugins, MCP servers).
         setting_sources=[],
         strict_mcp_config=True,
-        # Blank SECRET_TOKEN so Claude Code's own environment never holds it.
-        env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "SECRET_TOKEN": ""},
+        env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
         system_prompt={"type": "preset", "preset": "claude_code", "append": VOICE_INSTRUCTIONS},
         stderr=lambda line: log.warning("Claude Code stderr: %s", line.rstrip()),
     )
@@ -397,7 +408,134 @@ def validate_question(question: str) -> str:
     return question
 
 
-def build_server(session: ClaudeSession) -> MCPServer:
+def discover_jwks_uri(issuer: str, http_get: Callable[..., Any] = httpx2.get) -> str:
+    """Read the issuer's OpenID discovery document and return its key-set URL."""
+    response = http_get(f"{issuer}/.well-known/openid-configuration", timeout=HTTP_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    metadata = response.json()
+    if metadata.get("issuer") != issuer:
+        raise ConfigError(f"AUTH_ISSUER is {issuer!r} but the server calls itself {metadata.get('issuer')!r}.")
+    jwks_uri = metadata.get("jwks_uri")
+    if not isinstance(jwks_uri, str) or not jwks_uri.startswith("https://"):
+        raise ConfigError(f"The issuer's discovery document has no https jwks_uri: {jwks_uri!r}")
+    return jwks_uri
+
+
+def http_key_fetcher(jwks_uri: str) -> Callable[[], Awaitable[dict[str, Any]]]:
+    async def fetch() -> dict[str, Any]:
+        async with httpx2.AsyncClient(timeout=HTTP_TIMEOUT_SECONDS) as http:
+            response = await http.get(jwks_uri)
+            response.raise_for_status()
+            return response.json()
+
+    return fetch
+
+
+class SigningKeys:
+    """The issuer's signing keys by key ID. An unknown key ID refetches the set at most once a minute,
+    so forged tokens with random key IDs cannot flood the issuer with requests."""
+
+    def __init__(
+        self,
+        fetch: Callable[[], Awaitable[dict[str, Any]]],
+        min_refresh_seconds: float = JWKS_MIN_REFRESH_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._fetch = fetch
+        self._min_refresh = min_refresh_seconds
+        self._clock = clock
+        self._keys: dict[str, jwt.PyJWK] = {}
+        self._fetched_at: float | None = None
+        self._lock = asyncio.Lock()
+
+    async def get(self, kid: str) -> jwt.PyJWK | None:
+        if kid in self._keys:
+            return self._keys[kid]
+        async with self._lock:
+            if kid in self._keys:
+                return self._keys[kid]
+            now = self._clock()
+            if self._fetched_at is not None and now - self._fetched_at < self._min_refresh:
+                return None
+            self._fetched_at = now
+            key_set = jwt.PyJWKSet.from_dict(await self._fetch())
+            self._keys = {key.key_id: key for key in key_set.keys if key.key_id}
+            log.info("Loaded %d signing keys from the issuer", len(self._keys))
+            return self._keys.get(kid)
+
+
+class ZitadelTokenVerifier:
+    """Accept only RS256 JWT access tokens from one issuer, for one project, client and user."""
+
+    def __init__(
+        self,
+        *,
+        issuer: str,
+        audience: str,
+        client_id: str,
+        allowed_user_id: str,
+        keys: SigningKeys,
+        leeway: float = JWT_LEEWAY_SECONDS,
+    ) -> None:
+        self._issuer = issuer
+        self._audience = audience
+        self._client_id = client_id
+        self._allowed_user_id = allowed_user_id
+        self._keys = keys
+        self._leeway = leeway
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        try:
+            header = jwt.get_unverified_header(token)
+        except jwt.InvalidTokenError:
+            return self._reject("not a JWT")
+        if header.get("alg") not in JWT_ALGORITHMS:
+            return self._reject(f"algorithm {header.get('alg')!r}")
+        kid = header.get("kid")
+        if not isinstance(kid, str):
+            return self._reject("no key ID")
+        try:
+            key = await self._keys.get(kid)
+        except Exception:
+            log.exception("Could not load the issuer's signing keys; rejecting the token")
+            return None
+        if key is None:
+            return self._reject(f"unknown key ID {kid!r}")
+        try:
+            claims = jwt.decode(
+                token,
+                key=key,
+                algorithms=JWT_ALGORITHMS,
+                audience=self._audience,
+                issuer=self._issuer,
+                leeway=self._leeway,
+                options={"require": ["exp", "iat", "iss", "aud", "sub"]},
+            )
+        except jwt.InvalidTokenError as error:
+            return self._reject(str(error))
+        client_id = claims.get("client_id", claims.get("azp"))
+        if client_id != self._client_id:
+            return self._reject(f"client {client_id!r}")
+        if claims["sub"] != self._allowed_user_id:
+            return self._reject(f"user {claims['sub']!r} is not allowed")
+        scope = claims.get("scope")
+        return AccessToken(
+            token=token,
+            client_id=client_id,
+            scopes=scope.split() if isinstance(scope, str) else [],
+            expires_at=int(claims["exp"]),
+            subject=claims["sub"],
+            claims={"iss": claims["iss"]},
+        )
+
+    @staticmethod
+    def _reject(reason: str) -> None:
+        log.warning("Rejected an access token: %s", reason)
+
+
+def build_server(
+    session: ClaudeSession, *, auth: AuthSettings | None = None, token_verifier: ZitadelTokenVerifier | None = None
+) -> MCPServer:
     """The MCP server with its two tools. Closes the Claude session on shutdown."""
 
     @asynccontextmanager
@@ -407,7 +545,13 @@ def build_server(session: ClaudeSession) -> MCPServer:
         finally:
             await session.close()
 
-    server = MCPServer(name="ask-claude-code", instructions=SERVER_INSTRUCTIONS, lifespan=lifespan)
+    server = MCPServer(
+        name="ask-claude-code",
+        instructions=SERVER_INSTRUCTIONS,
+        lifespan=lifespan,
+        auth=auth,
+        token_verifier=token_verifier,
+    )
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def ask_claude_code(
@@ -436,38 +580,32 @@ def build_server(session: ClaudeSession) -> MCPServer:
     return server
 
 
-def redact_path(path: str) -> str:
-    """Keep known path words; replace any other part (it could hold most of the token) by its length."""
-    return "/".join(part if part in LOGGABLE_PATH_PARTS else f"<{len(part)} chars>" for part in path.split("/"))
+def build_verifier(config: Config, keys: SigningKeys) -> ZitadelTokenVerifier:
+    return ZitadelTokenVerifier(
+        issuer=config.auth_issuer,
+        audience=config.auth_audience,
+        client_id=config.auth_client_id,
+        allowed_user_id=config.allowed_user_id,
+        keys=keys,
+    )
 
 
-class SecretPathGuard:
-    """ASGI wrapper: only the secret path reaches the MCP app (rewritten to /mcp); all else is 404."""
-
-    def __init__(self, app: ASGIApp, secret_path: str) -> None:
-        self._app = app
-        self._secret_path = secret_path.encode()
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "lifespan":
-            await self._app(scope, receive, send)
-            return
-        path = scope.get("path", "")
-        if scope["type"] == "http" and hmac.compare_digest(path.encode("utf-8", "replace"), self._secret_path):
-            inner_scope = {**scope, "path": INNER_MCP_PATH, "raw_path": INNER_MCP_PATH.encode()}
-            await self._app(inner_scope, receive, send)
-            return
-        log.warning("Rejected %s %s: not the secret path", scope.get("method", scope["type"]), redact_path(path))
-        if scope["type"] == "http":
-            await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)
-        else:
-            await send({"type": "websocket.close", "code": 1008})
-
-
-def build_app(secret_token: str, session: ClaudeSession) -> ASGIApp:
-    # host=127.0.0.1 turns on the SDK's DNS-rebinding check: the Host header must be localhost:<port>.
-    mcp_app = build_server(session).streamable_http_app(streamable_http_path=INNER_MCP_PATH, host=HOST)
-    return SecretPathGuard(mcp_app, secret_path=f"/mcp/{secret_token}")
+def build_app(config: Config, session: ClaudeSession, verifier: ZitadelTokenVerifier) -> ASGIApp:
+    """MCP at PUBLIC_URL's path, bearer-token protected, plus its protected resource metadata for claude.ai."""
+    public = urlsplit(config.public_url)
+    auth = AuthSettings(
+        issuer_url=config.auth_issuer,
+        resource_server_url=config.public_url,
+        # Zitadel ignores the RFC 8707 resource parameter; the verifier checks the project audience instead.
+        validate_token_resource=False,
+    )
+    # DNS-rebinding check: only localhost and the public tunnel host may appear in the Host header.
+    security = TransportSecuritySettings(
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", public.netloc, public.hostname],
+        allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*", f"https://{public.netloc}"],
+    )
+    server = build_server(session, auth=auth, token_verifier=verifier)
+    return server.streamable_http_app(streamable_http_path=public.path, host=HOST, transport_security=security)
 
 
 def main() -> None:
@@ -475,18 +613,26 @@ def main() -> None:
     load_dotenv(Path(__file__).with_name(".env"))
     try:
         config = load_config()
-    except ConfigError as error:
+        jwks_uri = discover_jwks_uri(config.auth_issuer)
+    except (ConfigError, httpx2.HTTPError, ValueError) as error:
         raise SystemExit(f"Configuration error: {error}") from None
-    app = build_app(config.secret_token, ClaudeSession(build_options(config.project_dir)))
-    log.info("Serving %s at http://%s:%d/mcp/<SECRET_TOKEN>", config.project_dir, HOST, config.port)
+    verifier = build_verifier(config, SigningKeys(http_key_fetcher(jwks_uri)))
+    app = build_app(config, ClaudeSession(build_options(config.project_dir)), verifier)
+    log.info(
+        "Serving %s at %s (local port %d); only Zitadel user %s may connect",
+        config.project_dir,
+        config.public_url,
+        config.port,
+        config.allowed_user_id,
+    )
     home = Path.home().resolve()
     if config.project_dir == home or config.project_dir in home.parents:
         log.warning(
-            "PROJECT_DIR is %s: anyone with the URL can read everything under it except SECRET_FILE_RULES.",
+            "PROJECT_DIR is %s: the signed-in user can read everything under it except SECRET_FILE_RULES.",
             config.project_dir,
         )
-    # access_log=False: uvicorn's access log would print the secret path.
-    uvicorn.run(app, host=HOST, port=config.port, access_log=False, timeout_graceful_shutdown=5)
+    # Paths hold no secrets now (tokens travel in the Authorization header), so the access log stays on.
+    uvicorn.run(app, host=HOST, port=config.port, access_log=True, timeout_graceful_shutdown=5)
 
 
 if __name__ == "__main__":

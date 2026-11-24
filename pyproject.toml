@@ -4,7 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "claude-agent-sdk>=0.2.188,<0.3",
+    "httpx2>=2.16.2",
     "mcp>=2.3.0,<3",
+    "pyjwt[crypto]>=2.15.1",
     "python-dotenv>=1.2.4",
     "starlette>=1.10.0",
     "uvicorn>=0.54.0",
