@@ -79,7 +79,7 @@ cp .env.example .env   # then fill in the values
 |---|---|
 | `PROJECT_DIR` | Folder Claude Code may read. |
 | `PORT` | Local port, default 8765. |
-| `PUBLIC_URL` | The connector URL, exactly as you will enter it in claude.ai, for example `https://cz2.tailb75d54.ts.net:8443/mcp`. Its path is where the server answers. |
+| `PUBLIC_URL` | The connector URL, exactly as you will enter it in claude.ai, for example `https://cz2.tailb75d54.ts.net/mcp`. Its path is where the server answers. It must use port 443 (no port in the URL): claude.ai does not connect to other ports. |
 | `AUTH_ISSUER` | Zitadel URL, `https://auth.cpluz.com`, no trailing slash. |
 | `AUTH_AUDIENCE` | Zitadel project ID. |
 | `AUTH_CLIENT_ID` | Zitadel application client ID. |
@@ -110,13 +110,15 @@ restarts. Allow Funnel for the machine once in the Tailscale admin console (the 
 attribute in the access control policy), then:
 
 ```sh
-tailscale funnel --bg --https=8443 http://127.0.0.1:8765
+tailscale funnel --bg --https=443 http://127.0.0.1:8765
 tailscale funnel status
 ```
 
-Use a port other than 443 if 443 already serves something you don't want public: Funnel exposes a
-whole port, every path on it. Funnel allows ports 443, 8443 and 10000. To stop:
-`tailscale funnel --https=8443 off`.
+It has to be port 443: claude.ai only connects on 443, and a URL with another port fails with
+"Couldn't reach" and no request ever reaching the server. Funnel exposes a whole port, every path on
+it, so nothing else may be served on 443. On this machine, the tailnet-only Voice Claude app moved
+from 443 to 8444 for that reason (`tailscale serve --bg --https=8444 http://127.0.0.1:8787`). To
+stop: `tailscale funnel --https=443 off`.
 
 ## Add it to claude.ai
 
@@ -203,7 +205,7 @@ anything beyond Read, Grep and Glob.
 | Symptom | Fix |
 |---|---|
 | `Configuration error: …` at start | Fix the value it names in `.env`, or check that `AUTH_ISSUER` is reachable. |
-| claude.ai says "Couldn't reach the MCP server" | Check `tailscale funnel status` and that the server runs. `PUBLIC_URL` must equal the connector URL exactly. |
+| claude.ai says "Couldn't reach the MCP server" | The URL must be on port 443 (no `:8443` or other port). Check `tailscale funnel status` and that the server runs. `PUBLIC_URL` must equal the connector URL exactly. |
 | Zitadel shows an error about the redirect URI or client | The connector must use the Zitadel client ID (Advanced settings), and the app must list `https://claude.ai/api/mcp/auth_callback`. |
 | Log: `Rejected an access token: user '…' is not allowed` | You signed in with a different Zitadel user. Sign in as `ALLOWED_USER_ID`. |
 | Log: `Rejected an access token: not a JWT` | The Zitadel app's Auth Token Type is still Bearer Token. Set it to JWT, then reconnect. |

@@ -136,7 +136,7 @@ class ConfigError(Exception):
 class Config:
     project_dir: Path
     port: int
-    public_url: str  # the connector URL entered in claude.ai, e.g. https://host.ts.net:8443/mcp
+    public_url: str  # the connector URL entered in claude.ai, e.g. https://host.ts.net/mcp
     auth_issuer: str  # Zitadel instance URL
     auth_audience: str  # Zitadel project ID
     auth_client_id: str  # Zitadel application client ID
@@ -173,7 +173,9 @@ def _https_url(env: Mapping[str, str], name: str, *, path_required: bool) -> str
     if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment or value.endswith("/"):
         raise ConfigError(f"{name} must be an https:// URL without a query, fragment or trailing slash, got {value!r}.")
     if path_required and not parts.path:
-        raise ConfigError(f"{name} must include the MCP path, for example https://host.ts.net:8443/mcp.")
+        raise ConfigError(f"{name} must include the MCP path, for example https://host.ts.net/mcp.")
+    if parts.port not in (None, 443):
+        raise ConfigError(f"{name} must use port 443: claude.ai does not connect to other ports.")
     return value
 
 
@@ -612,7 +614,7 @@ def build_app(config: Config, session: ClaudeSession, verifier: ZitadelTokenVeri
     )
     # DNS-rebinding check: only localhost and the public tunnel host may appear in the Host header.
     security = TransportSecuritySettings(
-        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", public.netloc, public.hostname],
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", public.hostname, f"{public.hostname}:443"],
         allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*", f"https://{public.netloc}"],
     )
     server = build_server(session, auth=auth, token_verifier=verifier)

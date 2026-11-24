@@ -294,7 +294,7 @@ def test_validate_question():
 
 # --- Configuration and Claude Code options ---------------------------------------------------
 
-PUBLIC_URL = "https://box.example.ts.net:8443/mcp"
+PUBLIC_URL = "https://box.example.ts.net/mcp"
 ISSUER = "https://auth.example.com"
 AUDIENCE = "401066624171376982"
 CLIENT_ID = "401066671885844822"
@@ -348,9 +348,11 @@ def test_broad_project_dir_is_allowed(tmp_path, folder):
         ({"PORT": "http"}, "PORT"),
         ({"PORT": "70000"}, "PORT"),
         ({"PUBLIC_URL": None}, "PUBLIC_URL"),
-        ({"PUBLIC_URL": "http://box.example.ts.net:8443/mcp"}, "PUBLIC_URL"),
-        ({"PUBLIC_URL": "https://box.example.ts.net:8443"}, "MCP path"),
-        ({"PUBLIC_URL": "https://box.example.ts.net:8443/mcp/"}, "PUBLIC_URL"),
+        ({"PUBLIC_URL": "http://box.example.ts.net/mcp"}, "PUBLIC_URL"),
+        ({"PUBLIC_URL": "https://box.example.ts.net"}, "MCP path"),
+        ({"PUBLIC_URL": "https://box.example.ts.net/mcp/"}, "PUBLIC_URL"),
+        # claude.ai only connects on 443; other ports fail with no request ever arriving.
+        ({"PUBLIC_URL": "https://box.example.ts.net:8443/mcp"}, "port 443"),
         ({"PUBLIC_URL": "https://box.example.ts.net/mcp?token=x"}, "PUBLIC_URL"),
         ({"AUTH_ISSUER": None}, "AUTH_ISSUER"),
         ({"AUTH_ISSUER": "https://auth.example.com/"}, "AUTH_ISSUER"),
@@ -667,7 +669,7 @@ async def test_http_endpoint_requires_a_valid_token(tmp_path):
             missing = await http.post(f"{base}/mcp", json=INITIALIZE, headers=ACCEPT)
             assert missing.status_code == 401
             # claude.ai starts sign-in only from a 401 that points at the protected resource metadata.
-            metadata_url = "https://box.example.ts.net:8443/.well-known/oauth-protected-resource/mcp"
+            metadata_url = "https://box.example.ts.net/.well-known/oauth-protected-resource/mcp"
             assert f'resource_metadata="{metadata_url}"' in missing.headers["www-authenticate"]
             assert (await http.get(f"{base}/mcp", headers=ACCEPT)).status_code == 401
             assert (await http.delete(f"{base}/mcp")).status_code == 401
@@ -696,8 +698,8 @@ async def test_only_local_and_public_hosts_pass_the_dns_rebinding_check(tmp_path
         auth = {**ACCEPT, "Authorization": f"Bearer {make_token()}"}
         async with httpx2.AsyncClient() as http:
             for host, status in [
-                ("box.example.ts.net:8443", 200),
                 ("box.example.ts.net", 200),
+                ("box.example.ts.net:443", 200),
                 ("evil.example.com", 421),
             ]:
                 response = await http.post(f"{base}/mcp", json=INITIALIZE, headers={**auth, "Host": host})
