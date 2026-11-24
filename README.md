@@ -19,17 +19,22 @@ and one user.
 
 | Tool | What it does |
 |---|---|
-| `ask_claude_code(question)` | Sends the question to the running Claude Code session and returns only the final answer. Follow-up questions keep the context. |
-| `reset_session()` | Closes the session and starts a fresh one. Use it when you switch topics or answers get slow because the session has grown large. |
+| `ask_claude_code(question)` | Sends the question or task to the running Claude Code session and returns only the final answer. Follow-up questions keep the context. If the answer isn't ready within 25 seconds, it returns a "still working" note. |
+| `get_answer()` | Waits up to 25 more seconds for the request that is still running and returns its answer, or "still working" again. |
+| `reset_session()` | Stops a running request, closes the session and starts a fresh one. Use it when you switch topics or answers get slow because the session has grown large. |
 
 Behaviour:
 
 - **One session per server process.** It starts with the first question and keeps its context until
   `reset_session` or a restart.
-- **One question at a time.** An `asyncio.Lock` queues concurrent calls.
-- **120-second limit per question.** On timeout the turn is interrupted and the caller gets a clear
-  error; the session normally keeps its context. If claude.ai gives up on a call, the turn is
-  stopped in the background too.
+- **One request at a time.** A new `ask_claude_code` while one is running is refused with a pointer
+  to `get_answer`.
+- **Every tool call returns within 25 seconds.** Anthropic documents 240 seconds per tool call, but
+  claude.ai cancelled calls at about 30 seconds in practice (twice, at 29 s). So long work runs in
+  the background (`BackgroundAsk`) and Claude collects it with `get_answer`; a cancelled call does
+  not stop it.
+- **Ten-minute limit per request** (`QUESTION_TIMEOUT_SECONDS`). On timeout the turn is interrupted
+  and the caller gets a clear error; the session normally keeps its context.
 - **Self-healing.** If the Claude Code process dies, the session is replaced automatically and the
   caller is told that earlier context is lost.
 - **Logging.** Every request (uvicorn's access log), each question, its duration, turns, model, cost
@@ -132,8 +137,7 @@ stop: `tailscale funnel --https=443 off`.
 
 claude.ai's connector auth settings can't be edited: to change the URL or client, remove the
 connector and add it again. claude.ai refreshes the token by itself (the Refresh Token grant).
-Connectors added on the web also appear in the iOS and Android apps. claude.ai allows up to 240
-seconds per tool call; this server stops at 120.
+Connectors added on the web also appear in the iOS and Android apps.
 
 ## Security
 

@@ -29,6 +29,9 @@ in `README.md`.
   `resource` must equal `PUBLIC_URL` exactly (the connector URL). Tests cover both.
 - Access tokens never reach a log; rejections log only the reason.
 - The DNS-rebinding check allows only localhost and `PUBLIC_URL`'s host.
+- No tool call may run past `REPLY_WITHIN_SECONDS` (25 s): claude.ai cancelled calls at ~29 s in
+  practice, though its docs say 240 s. `BackgroundAsk` runs each request as a task; `get_answer`
+  collects it, and only `reset_session` or shutdown cancels it.
 - Every `ResultMessage` passes through `_cost_of` (cost is cumulative per session). A turn that is
   abandoned (timeout or cancelled call) is interrupted and drained at the same time (`_stop_turn`).
 - One `ClaudeSDKClient` is shared under an `asyncio.Lock`. Using it from different tasks is fine with

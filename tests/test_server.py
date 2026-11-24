@@ -568,13 +568,25 @@ def test_discovery_returns_the_key_set_url():
 
 
 class StubSession:
+    """`slow` questions wait until `release` is set; `fail` questions raise a ToolError."""
+
     def __init__(self):
         self.questions = []
         self.resets = 0
         self.closed = False
+        self.cancelled = 0
+        self.release = asyncio.Event()
 
     async def ask(self, question):
         self.questions.append(question)
+        if question.startswith("slow"):
+            try:
+                await self.release.wait()
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
+        if question == "fail":
+            raise ToolError("it failed")
         return f"answer to {question}"
 
     async def reset(self):
@@ -586,11 +598,73 @@ class StubSession:
 
 
 @pytest.mark.anyio
+async def test_quick_answers_come_back_in_the_same_call():
+    jobs = server.BackgroundAsk(StubSession(), reply_within=1)
+    assert await jobs.ask("q1") == "answer to q1"
+    with pytest.raises(ToolError, match="No request is waiting"):
+        await jobs.get_answer()
+
+
+@pytest.mark.anyio
+async def test_slow_answers_are_collected_with_get_answer():
+    stub = StubSession()
+    jobs = server.BackgroundAsk(stub, reply_within=0.05)
+    assert await jobs.ask("slow") == server.STILL_WORKING
+    assert await jobs.get_answer() == server.STILL_WORKING
+    with pytest.raises(ToolError, match="still working on the previous request"):
+        await jobs.ask("another")
+    stub.release.set()
+    assert await jobs.get_answer() == "answer to slow"
+    assert stub.questions == ["slow"]
+
+
+@pytest.mark.anyio
+async def test_a_cancelled_call_leaves_the_work_running():
+    stub = StubSession()
+    jobs = server.BackgroundAsk(stub, reply_within=5)
+    call = asyncio.create_task(jobs.ask("slow"))
+    await asyncio.sleep(0.02)
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    assert stub.cancelled == 0
+    stub.release.set()
+    assert await jobs.get_answer() == "answer to slow"
+
+
+@pytest.mark.anyio
+async def test_errors_reach_the_caller_and_unclaimed_answers_are_dropped():
+    stub = StubSession()
+    jobs = server.BackgroundAsk(stub, reply_within=0.05)
+    with pytest.raises(ToolError, match="it failed"):
+        await jobs.ask("fail")
+    assert await jobs.ask("slow") == server.STILL_WORKING
+    stub.release.set()
+    await asyncio.sleep(0.01)
+    assert await jobs.ask("next") == "answer to next"
+
+
+@pytest.mark.anyio
+async def test_reset_and_close_stop_a_running_job():
+    stub = StubSession()
+    jobs = server.BackgroundAsk(stub, reply_within=0.05)
+    assert await jobs.ask("slow") == server.STILL_WORKING
+    assert await jobs.reset() == "reset done"
+    assert stub.cancelled == 1
+    with pytest.raises(ToolError, match="No request is waiting"):
+        await jobs.get_answer()
+    assert await jobs.ask("slow again") == server.STILL_WORKING
+    await jobs.close()
+    assert stub.cancelled == 2
+    assert stub.closed
+
+
+@pytest.mark.anyio
 async def test_tools_are_listed_and_validate_input():
     stub = StubSession()
     async with Client(server.build_server(stub)) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-        assert set(tools) == {"ask_claude_code", "reset_session"}
+        assert set(tools) == {"ask_claude_code", "get_answer", "reset_session"}
         assert tools["ask_claude_code"].annotations.read_only_hint is False
         assert tools["ask_claude_code"].annotations.destructive_hint is True
         answer = await client.call_tool("ask_claude_code", {"question": "  where is main?  "})

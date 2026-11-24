@@ -8,6 +8,7 @@ so follow-up questions keep their context. The MCP endpoint (Streamable HTTP) li
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
@@ -42,7 +43,10 @@ log = logging.getLogger("ask_claude_code")
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-QUESTION_TIMEOUT_SECONDS = 120
+QUESTION_TIMEOUT_SECONDS = 600
+# claude.ai cancels a tool call after about 30 seconds, so a call returns within this many seconds and
+# unfinished work keeps running for get_answer to collect.
+REPLY_WITHIN_SECONDS = 25
 CLEANUP_TIMEOUT_SECONDS = 15
 MAX_QUESTION_CHARS = 4000
 ID_RE = re.compile(r"[A-Za-z0-9@._-]{1,128}")
@@ -61,7 +65,7 @@ commands, read and edit any file, and use the web. Your answers are read aloud i
 say it naturally.
 - Do not read out long paths, line numbers, URLs or code unless asked.
 - To find files or folders by name on macOS, use Spotlight (mdfind -name) instead of walking the \
-disk, which is very slow. Each request has a two-minute limit.
+disk, which is very slow. Each request has a ten-minute limit.
 - Delete, overwrite, push, send or otherwise make changes that are hard to undo only when the \
 request clearly asks for it.
 - If you are not sure, say so briefly instead of guessing.
@@ -345,6 +349,68 @@ class ClaudeSession:
             log.exception("Error while closing the old Claude Code session")
 
 
+STILL_WORKING = (
+    "Claude Code is still working on this. Call get_answer to wait for the result; "
+    f"each call waits up to {REPLY_WITHIN_SECONDS} seconds."
+)
+
+
+class BackgroundAsk:
+    """Runs each request as a background job so a tool call never outlives claude.ai's ~30 s limit.
+
+    ask() and get_answer() wait at most reply_within seconds. A cancelled tool call leaves the job
+    running; only reset() and close() stop it.
+    """
+
+    def __init__(self, session: ClaudeSession, reply_within: float = REPLY_WITHIN_SECONDS) -> None:
+        self._session = session
+        self._reply_within = reply_within
+        self._job: asyncio.Task[str] | None = None
+
+    async def ask(self, question: str) -> str:
+        if self._job is not None and not self._job.done():
+            raise ToolError("Claude Code is still working on the previous request. Call get_answer first.")
+        self._drop_unclaimed_answer()
+        self._job = asyncio.create_task(self._session.ask(question))
+        return await self._wait()
+
+    async def get_answer(self) -> str:
+        if self._job is None:
+            raise ToolError("No request is waiting for an answer. Ask a new question.")
+        return await self._wait()
+
+    async def reset(self) -> str:
+        await self._cancel_job()
+        return await self._session.reset()
+
+    async def close(self) -> None:
+        await self._cancel_job()
+        await self._session.close()
+
+    async def _wait(self) -> str:
+        job = self._job
+        assert job is not None
+        done, _ = await asyncio.wait({job}, timeout=self._reply_within)
+        if not done:
+            log.info("Still working after %.0fs; the caller will collect the answer later", self._reply_within)
+            return STILL_WORKING
+        self._job = None
+        return job.result()
+
+    def _drop_unclaimed_answer(self) -> None:
+        if self._job is not None:
+            error = self._job.exception()
+            log.info("Dropping an answer that was never collected%s", f" (it failed: {error})" if error else "")
+            self._job = None
+
+    async def _cancel_job(self) -> None:
+        job, self._job = self._job, None
+        if job is not None and not job.done():
+            job.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await job
+
+
 def validate_question(question: str) -> str:
     question = question.strip()
     if not question:
@@ -489,16 +555,21 @@ class ZitadelTokenVerifier:
 
 
 def build_server(
-    session: ClaudeSession, *, auth: AuthSettings | None = None, token_verifier: ZitadelTokenVerifier | None = None
+    session: ClaudeSession,
+    *,
+    auth: AuthSettings | None = None,
+    token_verifier: ZitadelTokenVerifier | None = None,
+    reply_within: float = REPLY_WITHIN_SECONDS,
 ) -> MCPServer:
-    """The MCP server with its two tools. Closes the Claude session on shutdown."""
+    """The MCP server with its three tools. Closes the Claude session on shutdown."""
+    jobs = BackgroundAsk(session, reply_within=reply_within)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
         try:
             yield
         finally:
-            await session.close()
+            await jobs.close()
 
     server = MCPServer(
         name="ask-claude-code",
@@ -518,9 +589,20 @@ def build_server(
 
         It has full access to the computer: it can run terminal commands, read and edit files and
         use the web. It remembers earlier requests, so follow-ups can refer to them. Returns a
-        short, conversational answer meant to be read aloud. Can take up to two minutes.
+        short, conversational answer meant to be read aloud. If the work takes longer than about
+        25 seconds, it returns a "still working" note instead: then call get_answer, repeatedly if
+        needed, until the answer arrives.
         """
-        return await session.ask(validate_question(question))
+        return await jobs.ask(validate_question(question))
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    async def get_answer() -> str:
+        """Wait for the answer to the request ask_claude_code is still working on.
+
+        Waits up to about 25 seconds. If the work is still not done, it says so again; call it
+        again until the answer arrives.
+        """
+        return await jobs.get_answer()
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -530,9 +612,10 @@ def build_server(
     async def reset_session() -> str:
         """Start a fresh Claude Code session that forgets earlier questions.
 
-        Use it when the user switches to an unrelated topic or the session has grown large.
+        Use it when the user switches to an unrelated topic or the session has grown large. It also
+        stops a request that is still running.
         """
-        return await session.reset()
+        return await jobs.reset()
 
     return server
 
