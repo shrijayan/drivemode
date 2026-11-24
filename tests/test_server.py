@@ -468,6 +468,10 @@ async def test_azp_is_accepted_when_client_id_is_absent():
         ({"drop": ("client_id",)}, "client"),
         ({"drop": ("exp",)}, "exp"),
         ({"drop": ("sub",)}, "sub"),
+        ({"drop": ("iss",)}, "iss"),
+        ({"drop": ("aud",)}, "aud"),
+        ({"drop": ("iat",)}, "iat"),
+        ({"headers": {"kid": "k" * 5000}}, "unknown key ID"),
         ({"key": OTHER_KEY}, "Signature"),
         ({"headers": {"kid": "unknown"}}, "unknown key ID"),
         ({"algorithm": "HS256", "key": "x" * 32}, "algorithm"),
@@ -481,6 +485,7 @@ async def test_bad_tokens_are_rejected_and_logged(token_kwargs, reason, caplog):
         assert await verifier.verify_token(token) is None
     assert reason in caplog.text
     assert token not in caplog.text
+    assert all(len(record.getMessage()) < 200 for record in caplog.records)
 
 
 @pytest.mark.anyio
@@ -514,6 +519,35 @@ async def test_unknown_key_ids_refetch_at_most_once_per_interval():
     source.key_set = jwks((KEY, KID), (OTHER_KEY, "key-2"))
     assert await keys.get("key-2") is not None
     assert source.calls == 2
+
+
+@pytest.mark.anyio
+async def test_keys_are_reloaded_after_max_age_so_retired_keys_stop_working():
+    now = [1000.0]
+    source = FakeKeySource(jwks((KEY, KID)))
+    keys = server.SigningKeys(source, min_refresh_seconds=60, max_age_seconds=3600, clock=lambda: now[0])
+    assert await keys.get(KID) is not None
+    now[0] += 3601
+    source.key_set = jwks((OTHER_KEY, "key-2"))
+    assert await keys.get(KID) is None
+    assert source.calls == 2
+
+
+@pytest.mark.anyio
+async def test_a_failed_fetch_keeps_cached_keys_and_retries_after_the_interval():
+    now = [1000.0]
+    source = FakeKeySource(jwks((KEY, KID)))
+    keys = server.SigningKeys(source, min_refresh_seconds=60, clock=lambda: now[0])
+    assert await keys.get(KID) is not None
+    source.error = httpx2.ConnectError("down")
+    now[0] += 61
+    with pytest.raises(httpx2.ConnectError):
+        await keys.get("key-2")
+    assert await keys.get(KID) is not None
+    source.error = None
+    source.key_set = jwks((KEY, KID), (OTHER_KEY, "key-2"))
+    now[0] += 61
+    assert await keys.get("key-2") is not None
 
 
 class FakeResponse:
@@ -635,6 +669,8 @@ async def test_http_endpoint_requires_a_valid_token(tmp_path):
             # claude.ai starts sign-in only from a 401 that points at the protected resource metadata.
             metadata_url = "https://box.example.ts.net:8443/.well-known/oauth-protected-resource/mcp"
             assert f'resource_metadata="{metadata_url}"' in missing.headers["www-authenticate"]
+            assert (await http.get(f"{base}/mcp", headers=ACCEPT)).status_code == 401
+            assert (await http.delete(f"{base}/mcp")).status_code == 401
 
             for bad in [make_token(sub="someone-else"), make_token(key=OTHER_KEY), "garbage"]:
                 rejected = await http.post(

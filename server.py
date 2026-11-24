@@ -50,6 +50,8 @@ ID_RE = re.compile(r"[A-Za-z0-9@._-]{1,128}")
 JWT_ALGORITHMS = ["RS256"]
 JWT_LEEWAY_SECONDS = 10
 JWKS_MIN_REFRESH_SECONDS = 60
+JWKS_MAX_AGE_SECONDS = 3600
+MAX_LOGGED_CHARS = 80
 HTTP_TIMEOUT_SECONDS = 10
 
 # The only tools the session has. With permission_mode="dontAsk", Claude Code denies any
@@ -432,36 +434,44 @@ def http_key_fetcher(jwks_uri: str) -> Callable[[], Awaitable[dict[str, Any]]]:
 
 
 class SigningKeys:
-    """The issuer's signing keys by key ID. An unknown key ID refetches the set at most once a minute,
-    so forged tokens with random key IDs cannot flood the issuer with requests."""
+    """The issuer's signing keys by key ID, reloaded when older than max_age_seconds so retired keys
+    stop working. An unknown key ID refetches at most once per min_refresh_seconds, so forged tokens
+    with random key IDs cannot flood the issuer with requests."""
 
     def __init__(
         self,
         fetch: Callable[[], Awaitable[dict[str, Any]]],
         min_refresh_seconds: float = JWKS_MIN_REFRESH_SECONDS,
+        max_age_seconds: float = JWKS_MAX_AGE_SECONDS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._fetch = fetch
         self._min_refresh = min_refresh_seconds
+        self._max_age = max_age_seconds
         self._clock = clock
         self._keys: dict[str, jwt.PyJWK] = {}
-        self._fetched_at: float | None = None
+        self._loaded_at: float | None = None
+        self._attempted_at: float | None = None
         self._lock = asyncio.Lock()
 
     async def get(self, kid: str) -> jwt.PyJWK | None:
-        if kid in self._keys:
+        if kid in self._keys and not self._stale():
             return self._keys[kid]
         async with self._lock:
-            if kid in self._keys:
+            if kid in self._keys and not self._stale():
                 return self._keys[kid]
             now = self._clock()
-            if self._fetched_at is not None and now - self._fetched_at < self._min_refresh:
-                return None
-            self._fetched_at = now
+            if self._attempted_at is not None and now - self._attempted_at < self._min_refresh:
+                return None if self._stale() else self._keys.get(kid)
+            self._attempted_at = now
             key_set = jwt.PyJWKSet.from_dict(await self._fetch())
             self._keys = {key.key_id: key for key in key_set.keys if key.key_id}
+            self._loaded_at = now
             log.info("Loaded %d signing keys from the issuer", len(self._keys))
             return self._keys.get(kid)
+
+    def _stale(self) -> bool:
+        return self._loaded_at is None or self._clock() - self._loaded_at >= self._max_age
 
 
 class ZitadelTokenVerifier:
@@ -530,7 +540,8 @@ class ZitadelTokenVerifier:
 
     @staticmethod
     def _reject(reason: str) -> None:
-        log.warning("Rejected an access token: %s", reason)
+        # Reasons can quote token header values chosen by the caller; keep log lines short.
+        log.warning("Rejected an access token: %s", reason[:MAX_LOGGED_CHARS])
 
 
 def build_server(
@@ -592,7 +603,7 @@ def build_verifier(config: Config, keys: SigningKeys) -> ZitadelTokenVerifier:
 
 def build_app(config: Config, session: ClaudeSession, verifier: ZitadelTokenVerifier) -> ASGIApp:
     """MCP at PUBLIC_URL's path, bearer-token protected, plus its protected resource metadata for claude.ai."""
-    public = urlsplit(config.public_url)
+    public = urlsplit(config.public_url.lower())
     auth = AuthSettings(
         issuer_url=config.auth_issuer,
         resource_server_url=config.public_url,

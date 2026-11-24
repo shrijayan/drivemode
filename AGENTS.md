@@ -23,7 +23,8 @@ codebase through one long-lived Claude Code session (Claude Agent SDK). Setup is
   MCP SDK discourages). `ZitadelTokenVerifier` accepts only RS256 JWTs and checks signature, `iss`,
   `aud` (Zitadel project ID), `client_id`/`azp`, `exp` and `sub == ALLOWED_USER_ID`. Zitadel ignores
   the RFC 8707 `resource` parameter, so `validate_token_resource=False` and the audience check stands
-  in for it. Unknown key IDs refetch Zitadel's keys at most once per `JWKS_MIN_REFRESH_SECONDS`.
+  in for it. Unknown key IDs refetch Zitadel's keys at most once per `JWKS_MIN_REFRESH_SECONDS`, and
+  cached keys expire after `JWKS_MAX_AGE_SECONDS` so retired keys stop working.
 - claude.ai needs a `401` with `WWW-Authenticate: Bearer resource_metadata=...`, and the metadata's
   `resource` must equal `PUBLIC_URL` exactly (the connector URL). Tests cover both.
 - Access tokens never reach a log; rejections log only the reason.
