@@ -1,13 +1,14 @@
 # ask-claude-code-mcp
 
-A small MCP server that lets Claude on claude.ai (including the mobile apps) ask questions about a
-codebase on your computer. Each question goes to one long-lived Claude Code session (Claude Agent
-SDK) that can only read and search files in one project folder. Answers come back short and
-conversational, so they work when read aloud.
+A small MCP server that lets Claude on claude.ai (including the mobile apps) hand questions and
+tasks to Claude Code on your computer. Each request goes to one long-lived Claude Code session
+(Claude Agent SDK) with **full access**: every Claude Code tool (terminal, file editing, web,
+subagents), every call approved automatically, no sandbox and no deny rules. Answers come back short
+and conversational, so they work when read aloud.
 
 ```
 claude.ai ──HTTPS + Zitadel token──> Tailscale Funnel ──> 127.0.0.1:8765/mcp
-                                                          └─> one read-only Claude Code session in PROJECT_DIR
+                                                          └─> one full-access Claude Code session, started in PROJECT_DIR
 ```
 
 Sign-in is OAuth through a Zitadel instance. claude.ai sends a Zitadel access token (a signed JWT) on
@@ -88,11 +89,8 @@ cp .env.example .env   # then fill in the values
 The server refuses to start if a value is missing or malformed, or if Zitadel's discovery document
 can't be read or names a different issuer.
 
-`PROJECT_DIR` can be one project, a folder of projects such as `~/projects`, your home folder, or
-`/` for the whole disk. Broader is slower: searching by name across the whole disk often runs into
-the 120-second limit, so name the folder in your question ("in my speaking-claw project…"). With `~`
-or `/`, the server logs a warning at start, and everything except the blocked secret locations below
-is readable by the signed-in user.
+`PROJECT_DIR` is only the folder the session starts in; it does not limit what Claude Code can
+reach. Name searches use Spotlight (`mdfind`), which takes about a second across the whole disk.
 
 ## Run
 
@@ -152,27 +150,20 @@ Zitadel itself adds two more locks: only users with a role on the project can si
 and MFA is required. An unknown key ID refetches Zitadel's key set at most once a minute, so forged
 tokens can't flood Zitadel.
 
-**What the signed-in user can do:**
+**What the signed-in user can do: anything you can do on this computer.** This was a deliberate
+choice (full access, no sandbox, no blocks). Claude Code runs commands as you, reads and edits any
+file (SSH keys, cloud credentials and the Keychain included), uses the web and every login stored on
+this Mac, and spends your Claude usage. The only lock is the login above.
 
-- Ask questions. Claude Code has only the Read, Grep and Glob tools: no shell, no editing or writing
-  files, no web access, no subagents and no MCP servers. Questions are passed as plain text
-  (`verbatim_prompts=True`), so an `@/path` in a question does not attach a file and `/commands` do
-  not run.
-- Read files inside `PROJECT_DIR` only. Claude Code denies reads outside it, including through
-  symlinks (`permission_mode="dontAsk"`).
-- Never read these, even when `PROJECT_DIR` is `~` or `/` (`SECRET_FILE_RULES` in `server.py`,
-  checked live): `.env`, `.env.*`, `.secrets/`, `*.pem` and `*.key` files anywhere, and `~/.ssh`,
-  `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.gnupg`, `~/.config`, `~/.claude`,
-  `~/.claude.json`, `~/Library` (keychains, browser data, Mail, Messages), `~/.netrc`, `~/.npmrc`,
-  `~/.pypirc`, `~/.git-credentials` and shell history (`~/.*_history`). Anything else in
-  `PROJECT_DIR`, such as Documents, Desktop or secrets committed in a repo, can be read.
-- Spend your Claude usage. Each question cost $0.005 to $0.06 in testing (see the log). Questions run
-  one at a time, which caps the rate.
+That also applies to anything that can steer Claude: text in a web page, email, file or repo it
+reads can contain instructions (prompt injection), and with full access those instructions can run
+commands. Keep Funnel on only while you use the connector (`tailscale funnel --https=443 off`), and
+read the log (`tail -f /tmp/ask-claude-code-mcp-server.log`) to see what was asked.
 
-**What is isolated:** the session ignores your `~/.claude` settings, project `.claude/` settings,
-hooks, plugins, MCP servers and auto memory (`setting_sources=[]`, `strict_mcp_config=True`). On
-every turn the server checks the tool list Claude Code reports and refuses the session if it offers
-anything beyond Read, Grep and Glob.
+**What is still isolated:** requests are passed as plain text (`verbatim_prompts=True`), so `@file`
+and `/commands` in a request don't run, and the session ignores your `~/.claude` settings, project
+`.claude/` settings, hooks, plugins, MCP servers and auto memory (`setting_sources=[]`,
+`strict_mcp_config=True`). This keeps its behaviour predictable; it is not a security limit.
 
 **Known limits:**
 
@@ -187,7 +178,7 @@ anything beyond Read, Grep and Glob.
 | Request | What was built, and why |
 |---|---|
 | FastMCP | The current MCP Python SDK is 2.x, where FastMCP was renamed `MCPServer` (`from mcp.server.mcpserver import MCPServer`). Same style of API. |
-| `allowed_tools=["Read","Grep","Glob"]` | Not used. A bare allow rule approves those tools for any path, so Claude Code read files outside `PROJECT_DIR` in testing. Instead `tools=["Read","Grep","Glob"]` makes them the only tools, and `permission_mode="dontAsk"` denies anything outside the project. Bash, Edit, Write and other mutating tools are also in `disallowed_tools`. |
+| `allowed_tools=["Read","Grep","Glob"]` (read-only) | First built read-only (Read, Grep and Glob only, reads confined to `PROJECT_DIR`, secret stores denied). After login was added, the owner chose full access instead: all tools, `permission_mode="bypassPermissions"`, no deny rules or sandbox. |
 | Settings | `setting_sources=None` (the SDK default) loads all your Claude Code settings, hooks and plugins, so it is set to `[]`. CLAUDE.md is then not loaded automatically; the agent is told to read it if needed. |
 | Not in the request: `@file` mentions and `/commands` | A review found that `@/any/path` in a question made Claude Code read that file, outside the project too, and that `/config` ran. Both were reproduced, then turned off with `verbatim_prompts=True` and checked again. |
 | "Same async context" caveat | `ClaudeSDKClient`'s docstring still warns against using one client from different tasks, but 0.2.x uses detached tasks. Connecting, asking and disconnecting from different tasks was tested and works, so a shared client and a lock are enough. |
@@ -213,7 +204,7 @@ anything beyond Read, Grep and Glob.
 | `421 Invalid Host header` | The request's Host is neither localhost nor `PUBLIC_URL`'s host. Check `PUBLIC_URL`. |
 | Answers say Claude Code could not answer, and the log shows a login error | Run `claude` once and log in, or set `ANTHROPIC_API_KEY` in `.env`. |
 | Answers get slow | Ask Claude to reset the session (`reset_session`). |
-| "Did not answer within 120 seconds" when searching for something | The search covered too much (for example the whole disk). Name the folder in the question, or set `PROJECT_DIR` to a smaller folder such as `~/projects`. |
+| "Did not answer within 120 seconds" | The request took too long. Split it into smaller steps, or for name searches ask it to use Spotlight (`mdfind`). The limit is `QUESTION_TIMEOUT_SECONDS`. |
 
 ## Development
 

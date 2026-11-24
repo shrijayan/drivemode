@@ -1,7 +1,8 @@
 # Agent instructions
 
-A single-file MCP server (`server.py`) that lets claude.ai ask read-only questions about a local
-codebase through one long-lived Claude Code session (Claude Agent SDK). Setup is in `README.md`.
+A single-file MCP server (`server.py`) that lets claude.ai hand questions and tasks to one
+long-lived Claude Code session (Claude Agent SDK) with full access to the owner's computer. Setup is
+in `README.md`.
 
 ## Commands
 
@@ -11,14 +12,13 @@ codebase through one long-lived Claude Code session (Claude Agent SDK). Setup is
 
 ## Invariants (tests cover them; do not weaken)
 
-- Claude Code options: `tools=["Read", "Grep", "Glob"]`, `permission_mode="dontAsk"`, no `allowed_tools`,
-  `verbatim_prompts=True`, `setting_sources=[]`, `strict_mcp_config=True`, auto memory off.
-  A bare allow rule such as `"Read"` approves reads
-  anywhere on disk, and without `verbatim_prompts` an `@/any/path` in a question makes Claude Code read
-  that file (outside the project too) and `/commands` run. Both were verified live.
-- `PROJECT_DIR` may be broad (`~` or `/`, the owner's choice); `main()` then logs a warning. The
-  home-folder secret stores in `SECRET_FILE_RULES` (`~/.ssh`, `~/.config`, `~/Library`, shell
-  history and others) must stay denied; the `~/` rule form was verified live with `PROJECT_DIR=/`.
+- Full access is the owner's explicit decision (2026-11-25): all Claude Code tools
+  (`tools` preset `claude_code`), `permission_mode="bypassPermissions"`, no deny rules, no sandbox.
+  Do not add restrictions without asking the owner. Login (Zitadel, MFA, one user) is the only lock,
+  so never weaken the auth invariants below.
+- Kept on purpose: `verbatim_prompts=True` (no `@file` attachments or `/commands` from request text),
+  `setting_sources=[]` and `strict_mcp_config=True` (the owner's local hooks, plugins and MCP servers
+  are not loaded), auto memory off. `PROJECT_DIR` is only the starting folder.
 - Auth is Zitadel OAuth; this server is only a resource server (no `auth_server_provider`, which the
   MCP SDK discourages). `ZitadelTokenVerifier` accepts only RS256 JWTs and checks signature, `iss`,
   `aud` (Zitadel project ID), `client_id`/`azp`, `exp` and `sub == ALLOWED_USER_ID`. Zitadel ignores

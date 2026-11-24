@@ -234,22 +234,6 @@ async def test_empty_answer_is_an_error():
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize(
-    "init_data",
-    [
-        {"tools": ["Read", "Grep", "Glob", "Bash"], "mcp_servers": []},
-        {"tools": ["Read"], "mcp_servers": [{"name": "calendar", "status": "connected"}]},
-    ],
-)
-async def test_session_with_more_than_read_only_tools_is_refused(init_data):
-    unsafe_init = SystemMessage(subtype="init", data=init_data)
-    session, clients = make_session(lambda q: [unsafe_init, result("must not be returned")])
-    with pytest.raises(ToolError, match="has been reset"):
-        await session.ask("q")
-    assert clients[0].disconnected
-
-
-@pytest.mark.anyio
 async def test_reset_starts_a_new_session():
     session, clients = make_session()
     await session.ask("q1")
@@ -366,21 +350,14 @@ def test_load_config_rejects_bad_values(tmp_path, overrides, message):
         server.load_config(make_env(tmp_path, **overrides))
 
 
-def test_options_are_read_only_and_isolated(tmp_path):
+def test_options_give_full_access_and_ignore_local_settings(tmp_path):
     options = server.build_options(tmp_path)
     assert options.cwd == tmp_path
-    assert options.tools == ["Read", "Grep", "Glob"]
-    # Bare allow rules such as "Read" would approve reads outside the project.
-    assert options.allowed_tools == []
-    assert options.permission_mode == "dontAsk"
-    # Without this, "@/any/path" in a question makes Claude Code read that file, outside the project too.
+    # The owner chose full access: every tool, every call approved, no deny rules.
+    assert options.tools == {"type": "preset", "preset": "claude_code"}
+    assert options.permission_mode == "bypassPermissions"
+    assert options.disallowed_tools == []
     assert options.verbatim_prompts is True
-    assert {"Bash", "Edit", "Write"} <= set(options.disallowed_tools)
-    assert "Read(**/.env)" in options.disallowed_tools
-    # Verified live with PROJECT_DIR=/: these block reads of the home folder's secret stores.
-    assert {"Read(~/.ssh/**)", "Read(~/.config/**)", "Read(~/Library/**)", "Read(~/.*_history)"} <= set(
-        options.disallowed_tools
-    )
     assert options.setting_sources == []
     assert options.strict_mcp_config is True
     assert options.env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
@@ -614,7 +591,8 @@ async def test_tools_are_listed_and_validate_input():
     async with Client(server.build_server(stub)) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         assert set(tools) == {"ask_claude_code", "reset_session"}
-        assert tools["ask_claude_code"].annotations.read_only_hint is True
+        assert tools["ask_claude_code"].annotations.read_only_hint is False
+        assert tools["ask_claude_code"].annotations.destructive_hint is True
         answer = await client.call_tool("ask_claude_code", {"question": "  where is main?  "})
         assert not answer.is_error
         assert answer.content[0].text == "answer to where is main?"

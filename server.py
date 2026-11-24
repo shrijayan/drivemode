@@ -1,6 +1,6 @@
 """MCP server that lets a remote Claude client (claude.ai) ask questions about a local codebase.
 
-Every question goes to ONE long-lived, read-only Claude Code session (Claude Agent SDK),
+Every question goes to ONE long-lived Claude Code session (Claude Agent SDK) with full access,
 so follow-up questions keep their context. The MCP endpoint (Streamable HTTP) listens on
 127.0.0.1 and accepts only Zitadel access tokens (JWT) issued to one client for one user.
 """
@@ -27,7 +27,6 @@ from claude_agent_sdk import (
     ClaudeSDKClient,
     CLIConnectionError,
     ResultMessage,
-    SystemMessage,
 )
 from dotenv import load_dotenv
 from mcp.server.auth.provider import AccessToken
@@ -54,72 +53,25 @@ JWKS_MAX_AGE_SECONDS = 3600
 MAX_LOGGED_CHARS = 80
 HTTP_TIMEOUT_SECONDS = 10
 
-# The only tools the session has. With permission_mode="dontAsk", Claude Code denies any
-# read outside PROJECT_DIR (symlinks included) instead of asking, so reads stay in the project.
-READ_ONLY_TOOLS = ["Read", "Grep", "Glob"]
-# Already absent because of READ_ONLY_TOOLS; denied explicitly as a second lock.
-BLOCKED_TOOLS = [
-    "Bash",
-    "Edit",
-    "Write",
-    "NotebookEdit",
-    "WebFetch",
-    "WebSearch",
-    "Task",
-    "Workflow",
-    "Skill",
-    "SendMessage",
-    "RemoteTrigger",
-    "CronCreate",
-    "CronDelete",
-    "ScheduleWakeup",
-    "Monitor",
-    "EnterWorktree",
-    "ExitWorktree",
-    "TaskStop",
-]
-SECRET_FILE_RULES = [
-    "Read(**/.env)",
-    "Read(**/.env.*)",
-    "Read(**/.secrets/**)",
-    "Read(**/*.pem)",
-    "Read(**/*.key)",
-    # Secret stores in the home folder; they matter when PROJECT_DIR is ~ or /.
-    "Read(~/.ssh/**)",
-    "Read(~/.aws/**)",
-    "Read(~/.azure/**)",
-    "Read(~/.kube/**)",
-    "Read(~/.docker/**)",
-    "Read(~/.gnupg/**)",
-    "Read(~/.config/**)",
-    "Read(~/.claude/**)",
-    "Read(~/.claude.json)",
-    "Read(~/Library/**)",
-    "Read(~/.netrc)",
-    "Read(~/.npmrc)",
-    "Read(~/.pypirc)",
-    "Read(~/.git-credentials)",
-    "Read(~/.*_history)",
-]
-
 VOICE_INSTRUCTIONS = """\
-You answer questions about the codebase in the current working directory. Your answers are \
-read aloud in a voice chat, so:
+You are the user's assistant on their own computer, with full access: you can run terminal \
+commands, read and edit any file, and use the web. Your answers are read aloud in a voice chat, so:
 - Answer in plain spoken English, usually two to four short sentences. Lead with the answer.
 - No markdown, lists, tables or code blocks. Name a file or function only when it helps, and \
 say it naturally.
 - Do not read out long paths, line numbers, URLs or code unless asked.
-- You can only read and search files. If a question needs running or changing something, say so.
-- Search narrowly, inside the folder the question is about. Searching the whole working directory \
-can be very slow.
+- To find files or folders by name on macOS, use Spotlight (mdfind -name) instead of walking the \
+disk, which is very slow. Each request has a two-minute limit.
+- Delete, overwrite, push, send or otherwise make changes that are hard to undo only when the \
+request clearly asks for it.
 - If you are not sure, say so briefly instead of guessing.
-- For orientation, check the README, AGENTS.md or CLAUDE.md first if they exist.
+- For orientation in a project, check the README, AGENTS.md or CLAUDE.md first if they exist.
 """
 
 SERVER_INSTRUCTIONS = (
-    "Use ask_claude_code for any question about the user's local code and files. It runs Claude Code "
-    "on the user's computer with read-only access to one folder and remembers earlier questions. "
-    "Call reset_session when the user switches to an unrelated topic."
+    "Use ask_claude_code for any question or task about the user's computer, code and files. It runs "
+    "Claude Code on the user's computer with full access (terminal, file editing, web) and remembers "
+    "earlier requests. Call reset_session when the user switches to an unrelated topic."
 )
 
 FRESH_SESSION_NOTICE = (
@@ -187,29 +139,21 @@ def _identifier(env: Mapping[str, str], name: str) -> str:
 
 
 def build_options(project_dir: Path) -> ClaudeAgentOptions:
-    """Options for a read-only Claude Code session confined to project_dir."""
+    """Options for a Claude Code session with full access to the computer, started in project_dir."""
     return ClaudeAgentOptions(
         cwd=project_dir,
-        tools=READ_ONLY_TOOLS,
-        permission_mode="dontAsk",
-        disallowed_tools=BLOCKED_TOOLS + SECRET_FILE_RULES,
-        # Questions are plain text: no @file mentions (they skip the project boundary), no slash commands.
+        # The owner's choice: every Claude Code tool, every call approved, no deny rules or sandbox.
+        tools={"type": "preset", "preset": "claude_code"},
+        permission_mode="bypassPermissions",
+        # Requests are plain text: no @file attachments or slash commands such as /config.
         verbatim_prompts=True,
-        # Ignore ~/.claude and project settings (hooks, permission rules, plugins, MCP servers).
+        # Ignore ~/.claude and project settings (hooks, plugins, MCP servers) so behaviour is predictable.
         setting_sources=[],
         strict_mcp_config=True,
         env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
         system_prompt={"type": "preset", "preset": "claude_code", "append": VOICE_INSTRUCTIONS},
         stderr=lambda line: log.warning("Claude Code stderr: %s", line.rstrip()),
     )
-
-
-def check_session_is_read_only(init_data: dict[str, Any]) -> None:
-    """Refuse a session that offers more than the read-only tools or any MCP server."""
-    tools = sorted(init_data.get("tools") or [])
-    servers = init_data.get("mcp_servers") or []
-    if not set(tools) <= set(READ_ONLY_TOOLS) or servers:
-        raise RuntimeError(f"Refusing an unsafe Claude Code session: tools={tools}, mcp_servers={servers}")
 
 
 def describe_usage(result: ResultMessage, turn_cost: float | None) -> str:
@@ -317,9 +261,7 @@ class ClaudeSession:
 
     async def _receive_result(self) -> ResultMessage:
         async for message in self._client.receive_response():
-            if isinstance(message, SystemMessage) and message.subtype == "init":
-                check_session_is_read_only(message.data)
-            elif isinstance(message, ResultMessage):
+            if isinstance(message, ResultMessage):
                 self._turn_open = False
                 return message
         raise RuntimeError("Claude Code stopped before it finished answering")
@@ -566,15 +508,17 @@ def build_server(
         token_verifier=token_verifier,
     )
 
-    @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
     async def ask_claude_code(
-        question: Annotated[str, Field(description="A clear, self-contained question about the codebase.")],
+        question: Annotated[
+            str, Field(description="A clear, self-contained question or task for Claude Code on the user's computer.")
+        ],
     ) -> str:
-        """Ask Claude Code, running on the user's computer, a question about their local codebase.
+        """Ask Claude Code, running on the user's computer, a question or give it a task.
 
-        It can read and search the project's files (read-only) and remembers earlier questions,
-        so follow-ups can refer to them. Returns a short, conversational answer meant to be read
-        aloud. Can take up to two minutes.
+        It has full access to the computer: it can run terminal commands, read and edit files and
+        use the web. It remembers earlier requests, so follow-ups can refer to them. Returns a
+        short, conversational answer meant to be read aloud. Can take up to two minutes.
         """
         return await session.ask(validate_question(question))
 
@@ -632,18 +576,15 @@ def main() -> None:
     verifier = build_verifier(config, SigningKeys(http_key_fetcher(jwks_uri)))
     app = build_app(config, ClaudeSession(build_options(config.project_dir)), verifier)
     log.info(
-        "Serving %s at %s (local port %d); only Zitadel user %s may connect",
-        config.project_dir,
+        "Serving at %s (local port %d); only Zitadel user %s may connect",
         config.public_url,
         config.port,
         config.allowed_user_id,
     )
-    home = Path.home().resolve()
-    if config.project_dir == home or config.project_dir in home.parents:
-        log.warning(
-            "PROJECT_DIR is %s: the signed-in user can read everything under it except SECRET_FILE_RULES.",
-            config.project_dir,
-        )
+    log.warning(
+        "Claude Code has FULL ACCESS to this computer (all tools, bypassPermissions), starting in %s.",
+        config.project_dir,
+    )
     # Paths hold no secrets now (tokens travel in the Authorization header), so the access log stays on.
     uvicorn.run(app, host=HOST, port=config.port, access_log=True, timeout_graceful_shutdown=5)
 
