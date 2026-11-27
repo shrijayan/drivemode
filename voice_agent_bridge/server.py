@@ -1,0 +1,237 @@
+"""The MCP tools a voice assistant uses, and the HTTP app that serves them behind the built-in sign-in."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
+from pydantic import Field
+from starlette.types import ASGIApp
+
+from .auth import LOGIN_PATH, SCOPE, BuiltInAuth
+from .backends import Backend, SessionInfo
+from .config import Config
+from .projects import normalize, resolve_place
+from .tasks import TaskError, TaskManager
+
+log = logging.getLogger(__name__)
+
+HOST = "127.0.0.1"
+MAX_TEXT_CHARS = 4000
+SESSIONS_LISTED = 5
+SESSIONS_SEARCHED = 200
+SHORT_ID_CHARS = 8
+LIVE_SESSION_SECONDS = 600
+
+INSTRUCTIONS = """\
+These tools run {agent} on the user's own computer, so you can act as their hands-free assistant \
+across all their projects. Several tasks can run at once.
+- start_task: anything about the user's computer, code or projects. Name the project if the user does.
+- Tool calls return within about 20 seconds. If a task is still working, tell the user briefly and \
+carry on with them; call check_tasks when they ask for news or when you are idle.
+- When a task needs a yes or no, read the request to the user and call approve_task with their answer.
+- find_sessions: when the user asks about work they started earlier (also in their terminal), \
+what a session was doing or what it asked. To continue one, call start_task with its session ID.
+- Speak results naturally and briefly. Do not read out task IDs unless needed to tell tasks apart."""
+
+
+def validate_text(text: str, what: str) -> str:
+    text = text.strip()
+    if not text:
+        raise ToolError(f"The {what} is empty.")
+    if len(text) > MAX_TEXT_CHARS:
+        raise ToolError(f"The {what} is longer than {MAX_TEXT_CHARS} characters. Please shorten it.")
+    return text
+
+
+def ago(seconds: float) -> str:
+    if seconds < 90:
+        return "just now"
+    if seconds < 5400:
+        return f"{seconds / 60:.0f} minutes ago"
+    if seconds < 129600:
+        return f"{seconds / 3600:.0f} hours ago"
+    return f"{seconds / 86400:.0f} days ago"
+
+
+def describe_sessions(sessions: list[SessionInfo], now: float) -> str:
+    if not sessions:
+        return "No earlier sessions found."
+    lines = []
+    for info in sessions:
+        where = info.cwd.name if info.cwd else "unknown folder"
+        said = f" Last it said: {info.last_reply}" if info.last_reply else ""
+        lines.append(
+            f"Session {info.id[:SHORT_ID_CHARS]}: {info.title} ({where}), active {ago(now - info.last_active)}.{said}"
+        )
+    return "\n".join(lines)
+
+
+def build_server(
+    config: Config,
+    manager: TaskManager,
+    backend: Backend,
+    *,
+    auth_provider: BuiltInAuth | None = None,
+    clock=time.time,
+) -> MCPServer:
+    @asynccontextmanager
+    async def lifespan(_: MCPServer) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await manager.close()
+
+    auth = None
+    if auth_provider is not None:
+        auth = AuthSettings(
+            issuer_url=config.issuer_url,
+            resource_server_url=config.public_url,
+            validate_token_resource=True,
+            client_registration_options=ClientRegistrationOptions(
+                enabled=True, valid_scopes=[SCOPE], default_scopes=[SCOPE]
+            ),
+            revocation_options=RevocationOptions(enabled=True),
+        )
+    server = MCPServer(
+        name="voice-agent-bridge",
+        instructions=INSTRUCTIONS.format(agent=backend.display_name),
+        lifespan=lifespan,
+        auth=auth,
+        auth_server_provider=auth_provider,
+    )
+    if auth_provider is not None:
+        server.custom_route(LOGIN_PATH, methods=["GET", "POST"])(auth_provider.login_page)
+
+    def place_of(project: str | None):
+        return resolve_place(project, config.home_dir, config.project_roots)
+
+    async def find_session(short_id: str) -> SessionInfo:
+        wanted = short_id.strip().lower()
+        if len(wanted) < 4:
+            raise ToolError("Give at least the first 4 characters of the session ID.")
+        matches = [s for s in await backend.list_sessions(None, SESSIONS_SEARCHED) if s.id.lower().startswith(wanted)]
+        if not matches:
+            raise ToolError(f"There is no recent session {short_id}. Call find_sessions to list them.")
+        if len(matches) > 1:
+            raise ToolError(f"Several sessions start with {short_id}. Give more of the ID.")
+        return matches[0]
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
+    async def start_task(
+        request: Annotated[str, Field(description="What the user wants, as a clear, self-contained instruction.")],
+        project: Annotated[
+            str | None,
+            Field(description="Project name as the user said it (e.g. 'finance platform') or a folder path."),
+        ] = None,
+        session: Annotated[
+            str | None, Field(description="ID from find_sessions, to continue that earlier session.")
+        ] = None,
+    ) -> str:
+        """Start work on the user's computer: a question, a task or a follow-up to an earlier session.
+
+        Returns the result if it is ready within about 20 seconds, otherwise says the task is still
+        working; collect it later with check_tasks.
+        """
+        text = validate_text(request, "request")
+        try:
+            if session is None:
+                place, cwd = place_of(project)
+                return await manager.start(text, place, cwd)
+            info = await find_session(session)
+            if info.cwd is None or not info.cwd.is_dir():
+                raise ToolError("That session's folder no longer exists.")
+            live = clock() - info.last_active < LIVE_SESSION_SECONDS
+            if live:
+                intro = (
+                    f"The session '{info.title}' was active a moment ago and may still be open in a terminal, "
+                    "so I am continuing a copy of it."
+                )
+            else:
+                intro = f"Continuing your earlier session '{info.title}'."
+            return await manager.start(text, info.cwd.name, info.cwd, resume=info.id, fork=live, intro=intro)
+        except TaskError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    async def check_tasks(
+        task_id: Annotated[int | None, Field(ge=1, description="One task to check; leave empty for all.")] = None,
+    ) -> str:
+        """Hear what is new: finished results, questions that need a yes or no, and what is still working.
+
+        Waits up to about 20 seconds for news when nothing has changed yet.
+        """
+        try:
+            return await manager.check(task_id)
+        except TaskError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
+    async def reply_to_task(
+        task_id: Annotated[int, Field(ge=1)],
+        message: Annotated[str, Field(description="The user's follow-up or answer to the task's question.")],
+    ) -> str:
+        """Send a follow-up or an answer to a task that has finished its last step. Keeps its context."""
+        try:
+            return await manager.reply(task_id, validate_text(message, "message"))
+        except TaskError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
+    async def approve_task(
+        task_id: Annotated[int, Field(ge=1)],
+        approve: Annotated[bool, Field(description="True if the user said yes, false if no.")],
+    ) -> str:
+        """Give the user's yes or no to a task that asked for permission."""
+        try:
+            return await manager.approve(task_id, approve)
+        except TaskError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+    async def stop_task(task_id: Annotated[int, Field(ge=1)]) -> str:
+        """Stop a task and close its session."""
+        try:
+            return await manager.stop(task_id)
+        except TaskError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    async def find_sessions(
+        project: Annotated[str | None, Field(description="Only sessions in this project.")] = None,
+        search: Annotated[str | None, Field(description="Words to look for in the session title.")] = None,
+    ) -> str:
+        """List recent sessions on this computer, including ones started in a terminal or IDE.
+
+        For each: its ID, title, project, when it was last active and the last thing it said
+        (often a question waiting for the user). Use it for "what is the status of ...".
+        """
+        try:
+            cwd = place_of(project)[1] if project else None
+        except TaskError as error:
+            raise ToolError(str(error)) from None
+        found = await backend.list_sessions(cwd, SESSIONS_SEARCHED if search else SESSIONS_LISTED)
+        if search:
+            words = [normalize(w) for w in search.split() if normalize(w)]
+            found = [s for s in found if all(w in normalize(s.title) for w in words)][:SESSIONS_LISTED]
+        return describe_sessions(found, clock())
+
+    return server
+
+
+def build_app(config: Config, manager: TaskManager, backend: Backend, auth_provider: BuiltInAuth) -> ASGIApp:
+    host = config.public_host
+    security = TransportSecuritySettings(
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", host, f"{host}:443"],
+        allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*", f"https://{host}"],
+    )
+    server = build_server(config, manager, backend, auth_provider=auth_provider)
+    return server.streamable_http_app(streamable_http_path=config.mcp_path, host=HOST, transport_security=security)

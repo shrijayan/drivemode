@@ -1,0 +1,53 @@
+# Tasks
+> How agent work runs in the background so voice tool calls stay short, run in parallel and ask for approval.
+
+Code: [voice_agent_bridge/tasks.py](../../../voice_agent_bridge/tasks.py).
+
+## The 20-second rule
+
+claude.ai cancelled tool calls at about 29 seconds in testing (its docs say 240). So every tool call
+returns within `reply_within_seconds` (default 20, max 25). Each request becomes a **task** that runs
+as an asyncio task; the tool waits up to the limit and then answers "still working". Cancelling the
+tool call does not cancel the task. `check_tasks` collects the result later and itself waits up to
+the limit for news, so a voice assistant can poll cheaply.
+
+## One task, one agent session
+
+Each `start_task` opens its own agent session (for Claude Code, its own process), started in the
+project folder. Tasks therefore run in parallel, also within one project. `reply_to_task` continues
+the same session with its context. `max_running_tasks` (default 6) caps how many work at once.
+
+## Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> working: start_task / reply_to_task
+    working --> needs_approval: agent asks permission
+    needs_approval --> working: approve_task
+    working --> done
+    working --> failed: error or task_timeout_seconds
+    done --> working: reply_to_task
+    failed --> working: reply_to_task
+    working --> stopped: stop_task
+    needs_approval --> stopped: stop_task
+    done --> done: idle_close_minutes (session closed, resumable)
+```
+
+- **Delivery.** Each result is reported once ("delivered"). A waiting question is repeated by every
+  `check_tasks` until it is answered, so it cannot be lost.
+- **Approvals.** In `ask` mode the agent's permission callback creates a future and sets the task to
+  `needs approval` with one spoken sentence. `approve_task` resolves it. Stopping or timing out a task
+  answers any pending question with "no" so the agent never waits forever.
+- **Timeouts.** After `task_timeout_seconds` (default 30 minutes, including time waiting for a yes or
+  no) the turn is interrupted and drained, and the session is kept for a follow-up.
+- **Idle sessions** are closed after `idle_close_minutes` to free memory. The conversation stays on
+  disk; a later `reply_to_task` resumes it.
+- **Access mode** is read from the settings file for every new session, so `voice-agent-bridge mode`
+  (and later the tray) applies without a restart. Running sessions keep their mode.
+
+## Handing over to the terminal
+
+The manager writes `tasks.json` next to the settings (0600) on every change: task ID, project,
+state, request and agent session ID. `voice-agent-bridge sessions` prints a `claude --resume`
+command per task. See [design/sessions/sessions.md](../sessions/sessions.md) for what happens when
+both sides use one session.

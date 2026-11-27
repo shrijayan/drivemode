@@ -1,0 +1,24 @@
+# MCP tools
+> The six tools the voice assistant calls, their inputs and what they return.
+
+Code: [voice_agent_bridge/server.py](../../voice_agent_bridge/server.py). Every tool returns plain
+text meant to be spoken, and returns within `reply_within_seconds`. Errors the user can fix (unknown
+task, ambiguous project, empty request) come back as tool errors with a spoken explanation.
+
+| Tool | Inputs | Returns |
+|---|---|---|
+| `start_task` | `request`; optional `project` (spoken name or path) or `session` (ID from `find_sessions`) | `Task N (place) is done: …`, `… needs a yes or no. <question> …`, `… failed: …` or `… is still working, 12 seconds so far. Call check_tasks …` |
+| `check_tasks` | optional `task_id` | With an ID: that task's status, waiting for a change. Without: every unheard result, every waiting question and every running task, one per line. |
+| `reply_to_task` | `task_id`, `message` | Same as `start_task`; continues the task's session. Refused while the task is busy. |
+| `approve_task` | `task_id`, `approve` (bool) | Same as `start_task`, after passing the yes or no to the agent. |
+| `stop_task` | `task_id` | `Stopped task N.` Closes the session. |
+| `find_sessions` | optional `project`, `search` | Up to 5 sessions: `Session <8-char id>: <title> (<folder>), active <when>. Last it said: …` |
+
+Project names are matched against folders up to three levels below `project_roots`, ignoring case,
+spaces and punctuation ("finance platform" finds `finance-platform`); no project means `home_dir`.
+
+The server's MCP instructions tell the voice assistant to keep talking while tasks run, to read
+questions aloud and answer them with `approve_task`, and not to read out task IDs unless needed.
+
+The HTTP app serves MCP at the path of `public_url`, the OAuth endpoints at the root, and `/login`
+([design/sign-in/sign-in.md](../design/sign-in/sign-in.md)).

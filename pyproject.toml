@@ -1,25 +1,41 @@
 [project]
-name = "ask-claude-code-mcp"
+name = "voice-agent-bridge"
 version = "0.1.0"
+description = "Talk to the coding agents on your computer (Claude Code first) from voice assistants such as Claude and ChatGPT, over MCP."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
+classifiers = [
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+]
 dependencies = [
     "claude-agent-sdk>=0.2.188,<0.3",
-    "httpx2>=2.16.2",
     "mcp>=2.3.0,<3",
-    "pyjwt[crypto]>=2.15.1",
-    "python-dotenv>=1.2.4",
+    "platformdirs>=4.3",
     "starlette>=1.10.0",
     "uvicorn>=0.54.0",
 ]
 
+[project.scripts]
+voice-agent-bridge = "voice_agent_bridge.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
 [dependency-groups]
 dev = [
+    "httpx2>=2.16.2",
     "pytest>=9.2.0",
+    "ruff>=0.14",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
 
 [tool.ruff]
 line-length = 120

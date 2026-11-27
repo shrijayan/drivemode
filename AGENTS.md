@@ -1,39 +1,41 @@
 # Agent instructions
 
-A single-file MCP server (`server.py`) that lets claude.ai hand questions and tasks to one
-long-lived Claude Code session (Claude Agent SDK) with full access to the owner's computer. Setup is
-in `README.md`.
+Voice Agent Bridge: an MCP server (package `voice_agent_bridge/`) that lets the Claude app's voice
+mode hand work to Claude Code on the owner's computer. Start with [README.md](README.md) and
+[docs/index.md](docs/index.md).
 
 ## Commands
 
-- Run: `uv run server.py` (reads `.env` next to `server.py`)
+- Run: `uv run voice-agent-bridge run` (settings from `voice-agent-bridge setup`;
+  `VOICE_AGENT_BRIDGE_HOME` overrides the settings folder)
 - Test: `uv run pytest`
-- Lint and format: `ruff check . && ruff format .`
+- Lint and format: `uv run ruff check . && uv run ruff format .`
 
 ## Invariants (tests cover them; do not weaken)
 
-- Full access is the owner's explicit decision (2026-11-25): all Claude Code tools
-  (`tools` preset `claude_code`), `permission_mode="bypassPermissions"`, no deny rules, no sandbox.
-  Do not add restrictions without asking the owner. Login (Zitadel, MFA, one user) is the only lock,
-  so never weaken the auth invariants below.
-- Kept on purpose: `verbatim_prompts=True` (no `@file` attachments or `/commands` from request text),
-  `setting_sources=[]` and `strict_mcp_config=True` (the owner's local hooks, plugins and MCP servers
-  are not loaded), auto memory off. `PROJECT_DIR` is only the starting folder.
-- Auth is Zitadel OAuth; this server is only a resource server (no `auth_server_provider`, which the
-  MCP SDK discourages). `ZitadelTokenVerifier` accepts only RS256 JWTs and checks signature, `iss`,
-  `aud` (Zitadel project ID), `client_id`/`azp`, `exp` and `sub == ALLOWED_USER_ID`. Zitadel ignores
-  the RFC 8707 `resource` parameter, so `validate_token_resource=False` and the audience check stands
-  in for it. Unknown key IDs refetch Zitadel's keys at most once per `JWKS_MIN_REFRESH_SECONDS`, and
-  cached keys expire after `JWKS_MAX_AGE_SECONDS` so retired keys stop working.
-- claude.ai needs a `401` with `WWW-Authenticate: Bearer resource_metadata=...`, and the metadata's
-  `resource` must equal `PUBLIC_URL` exactly (the connector URL). Tests cover both.
-- Access tokens never reach a log; rejections log only the reason.
-- The DNS-rebinding check allows only localhost and `PUBLIC_URL`'s host.
-- No tool call may run past `REPLY_WITHIN_SECONDS` (25 s): claude.ai cancelled calls at ~29 s in
-  practice, though its docs say 240 s. `BackgroundAsk` runs each request as a task; `get_answer`
-  collects it, and only `reset_session` or shutdown cancels it.
-- Every `ResultMessage` passes through `_cost_of` (cost is cumulative per session). A turn that is
-  abandoned (timeout or cancelled call) is interrupted and drained at the same time (`_stop_turn`).
-- One `ClaudeSDKClient` is shared under an `asyncio.Lock`. Using it from different tasks is fine with
-  claude-agent-sdk 0.2.x (detached reader tasks); the "same async context" caveat in its docstring is stale.
+- MCP tools never talk to Claude Code directly; they use `TaskManager` and the `Backend` /
+  `AgentSession` interfaces in `voice_agent_bridge/backends/base.py`. A new agent is a new backend.
+- No tool call waits longer than `reply_within_seconds` (max 25): claude.ai cancelled calls at about
+  29 s in practice. Work keeps running in a background task; a cancelled call never stops it.
+- A question that waits for a yes or no is repeated by `check_tasks` until it is answered.
+- Access modes: `full` = `bypassPermissions`; `read-only` = only Read/Grep/Glob with `dontAsk` and no
+  own setup; `ask` = `default` mode plus a `PreToolUse` hook that forces "ask" for every tool outside
+  `FREE_IN_ASK_MODE`, because the owner's own allow rules or `defaultMode` would otherwise skip the
+  voice question (seen live). `SECRET_FILE_RULES` are denied in `ask` and `read-only`.
+- `verbatim_prompts=True` in every mode: request text never attaches `@files` or runs `/commands`.
+- `AskUserQuestion` and `ExitPlanMode` are disallowed: nobody is at the screen. Claude asks in its
+  answer text instead.
+- A session active in the last 10 minutes is continued as a fork (it may be open in a terminal);
+  older ones are resumed in place.
+- Sign-in: `BuiltInAuth` is the only way to a token. Redirects only to `allowed_redirect_hosts`
+  (https, or http for localhost). Tokens are stored as SHA-256 hashes in a 0600 file. After
+  `MAX_FAILED_CODES` wrong codes, sign-in locks until restart. App names are HTML-escaped on the
+  login page. Tokens and codes never go to the log (the code is printed to stderr for the owner).
+- Every `ResultMessage` passes through `_cost_of` (cost is cumulative per session). An abandoned turn
+  is interrupted and drained at the same time (`ClaudeSession.interrupt`).
 - `mcp` is 2.x: the server class is `MCPServer` (FastMCP was renamed).
+
+## Docs
+
+Durable facts live in `docs/` (layout in [docs/index.md](docs/index.md)). Update the affected doc in
+the same change as the code.
