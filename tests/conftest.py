@@ -39,6 +39,17 @@ class FakeSession:
         elif text.startswith("ask:"):
             allowed = await self.ask_permission(text.removeprefix("ask:"))
             return f"allowed={allowed}"
+        elif text.startswith("asktwo:"):
+            first, second = text.removeprefix("asktwo:").split("|")
+            answers = await asyncio.gather(self.ask_permission(first), self.ask_permission(second))
+            return f"allowed={answers}"
+        elif text == "withdraw":
+            question = asyncio.ensure_future(self.ask_permission("may I?"))
+            await asyncio.sleep(0.05)
+            question.cancel()  # the SDK cancels a permission callback the agent no longer needs
+            await self.release.wait()
+        elif text == "process died":
+            raise AgentError("Claude Code stopped running. Start a new task.")
         elif text == "fail":
             raise AgentError("Claude Code could not finish.")
         elif text == "crash":

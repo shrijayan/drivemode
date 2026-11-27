@@ -17,7 +17,12 @@ mode hand work to Claude Code on the owner's computer. Start with [README.md](RE
   `AgentSession` interfaces in `voice_agent_bridge/backends/base.py`. A new agent is a new backend.
 - No tool call waits longer than `reply_within_seconds` (max 25): claude.ai cancelled calls at about
   29 s in practice. Work keeps running in a background task; a cancelled call never stops it.
-- A question that waits for a yes or no is repeated by `check_tasks` until it is answered.
+- A question that waits for a yes or no is repeated by `check_tasks` until it is answered. A task
+  keeps a queue of questions (parallel tool calls); stop and timeout answer all of them with no.
+- Permission sentences are never truncated: one that is too long to read out is refused
+  (`describe_request` returns None), so a spoken yes always covers the whole command.
+- `auth.json` is the source of truth for apps and tokens; `AuthStore.sync()` runs before every read
+  and write so the CLI's `logout` and `token` reach a running bridge.
 - Access modes: `full` = `bypassPermissions`; `read-only` = only Read/Grep/Glob with `dontAsk` and no
   own setup; `ask` = `default` mode plus a `PreToolUse` hook that forces "ask" for every tool outside
   `FREE_IN_ASK_MODE`, because the owner's own allow rules or `defaultMode` would otherwise skip the

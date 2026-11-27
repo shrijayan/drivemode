@@ -28,5 +28,8 @@ One `ClaudeSDKClient` (one Claude Code process) per session. Options per access 
 
 In every mode: `verbatim_prompts=True`, `AskUserQuestion` and `ExitPlanMode` disallowed, and a system
 prompt addition that asks for short spoken answers and for questions at the end of the answer. New
-sessions are renamed `voice: …` after their first turn. Permission sentences shorten the project
-path and the home folder so they can be listened to.
+sessions are renamed `voice: …` after their first turn.
+
+Permission sentences say paths inside the project as relative and home-folder paths as `~/…`
+(only at path boundaries). They are never cut short, since a yes must cover everything that runs: a
+request longer than 400 characters is refused without asking, and Claude is told to split it.

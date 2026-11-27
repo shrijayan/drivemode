@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -31,7 +31,10 @@ from .base import AgentError, AgentSession, AskPermission, SessionInfo
 log = logging.getLogger(__name__)
 
 CLEANUP_TIMEOUT_SECONDS = 15
-MAX_PROMPT_CHARS = 300
+MAX_PROMPT_CHARS = 400
+TOO_LONG_TO_ASK = "That is too long to read aloud for the user's approval. Split it into shorter steps, one at a time."
+PATH_START = r"(?<![\w.~/\\-])"
+PATH_END = r"(?=$|[\s'\"`;|&)<>,:])"
 MAX_REPLY_CHARS = 600
 MAX_TITLE_CHARS = 60
 SESSION_TITLE_PREFIX = "voice: "
@@ -137,6 +140,8 @@ def build_options(
 
     async def can_use_tool(name: str, tool_input: dict[str, Any], context: ToolPermissionContext):
         prompt = describe_request(name, tool_input, context, cwd)
+        if prompt is None:
+            return PermissionResultDeny(message=TOO_LONG_TO_ASK)
         if await ask_permission(prompt):
             return PermissionResultAllow()
         return PermissionResultDeny(message="The user said no. Do not try another way; say what you would need.")
@@ -161,8 +166,11 @@ async def always_ask(hook_input: Any, tool_use_id: str | None, context: Any) -> 
 
 def describe_request(
     name: str, tool_input: dict[str, Any], context: ToolPermissionContext, cwd: Path | None = None
-) -> str:
-    """One sentence the voice assistant can read out, with paths shortened for listening."""
+) -> str | None:
+    """One sentence the user hears before saying yes, or None when it is too long to read out whole.
+
+    Never shortened by cutting: a yes must cover everything that runs.
+    """
     if name == "Bash" and isinstance(tool_input.get("command"), str):
         text = f"Claude Code wants to run: {tool_input['command']}"
     elif context.title:
@@ -171,12 +179,19 @@ def describe_request(
         text = f"Claude Code wants to use {name} on {tool_input['file_path']}"
     else:
         text = f"Claude Code wants to use {name}"
-    for folder, spoken in [(cwd, ""), (Path.home(), "~/")]:
-        if folder is not None:
-            for separator in {"/", os.sep}:
-                text = text.replace(f"{folder}{separator}", spoken)
-            text = text.replace(str(folder), spoken.rstrip("/") or "this folder")
-    return text if len(text) <= MAX_PROMPT_CHARS else text[: MAX_PROMPT_CHARS - 1] + "…"
+    text = shorten_paths(text, cwd)
+    return text if len(text) <= MAX_PROMPT_CHARS else None
+
+
+def shorten_paths(text: str, cwd: Path | None) -> str:
+    """Say paths inside the project as relative and paths in the home folder as ~/..."""
+    for folder, inside, itself in [(cwd, "", "this folder"), (Path.home(), "~/", "~")]:
+        if folder is None or folder.parent == folder:
+            continue
+        base = PATH_START + re.escape(str(folder))
+        text = re.sub(base + r"[/\\]", inside, text)
+        text = re.sub(base + PATH_END, itself, text)
+    return text
 
 
 def describe_usage(result: ResultMessage, turn_cost: float | None) -> str:

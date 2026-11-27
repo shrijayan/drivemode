@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -217,7 +218,14 @@ def print_sessions(folder: Path) -> None:
     for row in rows:
         print(f"Task {row['id']} ({row['place']}, {row['state']}): {row['request'][:70]}")
         if row["session_id"]:
-            print(f"  continue in a terminal: cd {_quote(row['cwd'])} && claude --resume {row['session_id']}")
+            print(f"  continue in a terminal: {resume_command(row['cwd'], row['session_id'])}")
+
+
+def resume_command(cwd: str, session_id: str) -> str:
+    """A command the owner pastes into a terminal; the folder name comes from disk, so quote it."""
+    if platform.system() == "Windows":
+        return f'cd /d "{cwd}" && claude --resume "{session_id}"'
+    return f"cd {shlex.quote(cwd)} && claude --resume {shlex.quote(session_id)}"
 
 
 def print_token(folder: Path) -> None:
@@ -232,10 +240,6 @@ def print_token(folder: Path) -> None:
     print("Personal access token (shown once; `voice-agent-bridge logout` revokes it):")
     print(auth.create_personal_token())
     print(f"Use it as: Authorization: Bearer <token>  against {config.public_url}")
-
-
-def _quote(path: str) -> str:
-    return f'"{path}"' if " " in path else path
 
 
 def _ask(question: str, default: str) -> str:

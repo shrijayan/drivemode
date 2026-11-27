@@ -26,6 +26,7 @@ from mcp.server.auth.provider import (
     AuthorizeError,
     RefreshToken,
     RegistrationError,
+    TokenError,
     construct_redirect_uri,
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
@@ -74,14 +75,29 @@ class PendingLogin:
 
 
 class AuthStore:
-    """Registered apps and hashed tokens, kept in a file only the owner can read."""
+    """Registered apps and hashed tokens, kept in a file only the owner can read.
+
+    The file is the source of truth: `logout` and `token` change it from another process, so every
+    read and write first reloads it when it changed on disk.
+    """
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        self.clients: dict[str, dict[str, Any]] = data.get("clients", {})
-        self.access: dict[str, dict[str, Any]] = data.get("access", {})
-        self.refresh: dict[str, dict[str, Any]] = data.get("refresh", {})
+        self._stamp: tuple[int, int] | None = None
+        self.clients: dict[str, dict[str, Any]] = {}
+        self.access: dict[str, dict[str, Any]] = {}
+        self.refresh: dict[str, dict[str, Any]] = {}
+        self.sync()
+
+    def sync(self) -> None:
+        stamp = self._file_stamp()
+        if stamp == self._stamp and stamp is not None:
+            return
+        data = json.loads(self._path.read_text(encoding="utf-8")) if stamp is not None else {}
+        self.clients = data.get("clients", {})
+        self.access = data.get("access", {})
+        self.refresh = data.get("refresh", {})
+        self._stamp = stamp
 
     def save(self) -> None:
         now = time.time()
@@ -89,6 +105,14 @@ class AuthStore:
             for key in [k for k, v in table.items() if v["expires_at"] is not None and v["expires_at"] < now]:
                 del table[key]
         write_private_json(self._path, {"clients": self.clients, "access": self.access, "refresh": self.refresh})
+        self._stamp = self._file_stamp()
+
+    def _file_stamp(self) -> tuple[int, int] | None:
+        try:
+            info = self._path.stat()
+        except FileNotFoundError:
+            return None
+        return info.st_mtime_ns, info.st_size
 
     def sign_out_everyone(self) -> None:
         self.clients.clear()
@@ -123,6 +147,7 @@ class BuiltInAuth:
     # --- client registration -------------------------------------------------------------
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        self._store.sync()
         data = self._store.clients.get(client_id)
         return OAuthClientInformationFull.model_validate(data) if data else None
 
@@ -131,6 +156,7 @@ class BuiltInAuth:
             if not self.redirect_allowed(str(uri)):
                 log.warning("Refused to register an app with redirect %s", urlsplit(str(uri)).hostname)
                 raise RegistrationError("invalid_redirect_uri", "This redirect address is not allowed.")
+        self._store.sync()
         if len(self._store.clients) >= MAX_CLIENTS:
             self._drop_unused_clients()
         if len(self._store.clients) >= MAX_CLIENTS:
@@ -223,6 +249,7 @@ class BuiltInAuth:
         return self._issue(client.client_id, authorization_code.scopes)
 
     async def load_refresh_token(self, client: OAuthClientInformationFull, refresh_token: str) -> RefreshToken | None:
+        self._store.sync()
         entry = self._store.refresh.get(token_hash(refresh_token))
         if entry is None or entry["client_id"] != client.client_id or entry["expires_at"] < self._clock():
             return None
@@ -238,10 +265,13 @@ class BuiltInAuth:
     async def exchange_refresh_token(
         self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: list[str]
     ) -> OAuthToken:
-        self._store.refresh.pop(token_hash(refresh_token.token), None)
+        self._store.sync()
+        if self._store.refresh.pop(token_hash(refresh_token.token), None) is None:
+            raise TokenError("invalid_grant", "This refresh token was revoked.")
         return self._issue(client.client_id, scopes or refresh_token.scopes)
 
     async def load_access_token(self, token: str) -> AccessToken | None:
+        self._store.sync()
         entry = self._store.access.get(token_hash(token))
         if entry is None or (entry["expires_at"] is not None and entry["expires_at"] < self._clock()):
             return None
@@ -255,6 +285,7 @@ class BuiltInAuth:
         )
 
     async def revoke_token(self, token: AccessToken | RefreshToken) -> None:
+        self._store.sync()
         key = token_hash(token.token)
         self._store.access.pop(key, None)
         self._store.refresh.pop(key, None)
@@ -263,6 +294,7 @@ class BuiltInAuth:
     def create_personal_token(self) -> str:
         """A token that does not expire, for MCP clients that let you set an Authorization header."""
         token = secrets.token_urlsafe(32)
+        self._store.sync()
         self._store.access[token_hash(token)] = {"client_id": "personal", "scopes": [SCOPE], "expires_at": None}
         self._store.save()
         return token
@@ -270,6 +302,7 @@ class BuiltInAuth:
     def _issue(self, client_id: str, scopes: list[str]) -> OAuthToken:
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         now = self._clock()
+        self._store.sync()
         self._store.access[token_hash(access)] = {
             "client_id": client_id,
             "scopes": scopes,

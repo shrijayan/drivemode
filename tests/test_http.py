@@ -192,6 +192,26 @@ async def test_sign_in_with_the_code_then_use_the_tools(tmp_path):
             assert missing.is_error and "no task 7" in missing.content[0].text
 
 
+async def test_logout_and_token_from_the_cli_reach_a_running_bridge(tmp_path):
+    bridge = Bridge(tmp_path)
+    async with serve(bridge.app) as base, httpx2.AsyncClient() as http:
+        client_id, tokens = await full_sign_in(bridge, http, base)
+        cli_token = bridge.make_auth().create_personal_token()  # `voice-agent-bridge token`, another process
+        assert await bridge.auth.load_access_token(cli_token) is not None
+
+        AuthStore(bridge.store_path).sign_out_everyone()  # `voice-agent-bridge logout`
+        for token in (tokens["access_token"], cli_token):
+            rejected = await http.post(
+                f"{base}/mcp", json=INITIALIZE, headers={**ACCEPT, "Authorization": f"Bearer {token}"}
+            )
+            assert rejected.status_code == 401
+        refresh = {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id}
+        assert (await http.post(f"{base}/token", data=refresh)).status_code in (400, 401)
+
+        await register(http, base)  # the running bridge writes the file again
+    assert await bridge.make_auth().load_access_token(tokens["access_token"]) is None
+
+
 async def test_refresh_rotates_and_tokens_survive_a_restart(tmp_path):
     bridge = Bridge(tmp_path)
     async with serve(bridge.app) as base, httpx2.AsyncClient() as http:

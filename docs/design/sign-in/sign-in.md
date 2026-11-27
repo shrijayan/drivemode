@@ -40,6 +40,8 @@ sequenceDiagram
   warns to connect only what you started yourself.
 - **Stored secrets:** `auth.json` (0600) holds app registrations and SHA-256 hashes of tokens; the
   tokens are 256-bit random values. Authorization codes and pending logins live only in memory.
+  The file is the source of truth: the bridge reloads it whenever it changed on disk, so `logout`
+  and `token` (separate processes) take effect on a running bridge at once.
 - **Page hardening:** app names are HTML-escaped; `no-store`, `X-Frame-Options: DENY`, a strict CSP
   and `no-referrer` on every login response; form bodies over 2 KB are refused.
 - **DNS rebinding:** only `localhost`, `127.0.0.1`, `::1` and the public host are accepted in `Host`.

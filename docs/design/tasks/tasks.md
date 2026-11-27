@@ -36,8 +36,12 @@ stateDiagram-v2
 - **Delivery.** Each result is reported once ("delivered"). A waiting question is repeated by every
   `check_tasks` until it is answered, so it cannot be lost.
 - **Approvals.** In `ask` mode the agent's permission callback creates a future and sets the task to
-  `needs approval` with one spoken sentence. `approve_task` resolves it. Stopping or timing out a task
-  answers any pending question with "no" so the agent never waits forever.
+  `needs approval` with one spoken sentence. Claude Code can ask several at once (parallel tool
+  calls), so a task keeps a queue: `approve_task` answers the oldest and the next one is read out. A
+  question the agent withdraws (the SDK cancels its callback) leaves the queue. Stopping or timing
+  out a task answers every waiting question with "no" so the agent never waits forever.
+- **Failures.** On an agent error the session is closed (its process may be gone); a follow-up
+  reopens the conversation from its transcript.
 - **Timeouts.** After `task_timeout_seconds` (default 30 minutes, including time waiting for a yes or
   no) the turn is interrupted and drained, and the session is kept for a follow-up.
 - **Idle sessions** are closed after `idle_close_minutes` to free memory. The conversation stays on

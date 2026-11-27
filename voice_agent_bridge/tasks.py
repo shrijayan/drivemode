@@ -59,7 +59,8 @@ class Task:
     last_active_wall: float = 0.0  # seconds since the epoch, comparable with transcript times
     session: AgentSession | None = None
     runner: asyncio.Task[None] | None = None
-    approval: asyncio.Future[bool] | None = field(default=None, repr=False)
+    # Questions waiting for a yes or no, oldest first; the agent can ask several at once.
+    approvals: list[tuple[str, asyncio.Future[bool]]] = field(default_factory=list, repr=False)
 
 
 class TaskManager:
@@ -139,12 +140,12 @@ class TaskManager:
 
     async def approve(self, task_id: int, allow: bool) -> str:
         task = self._get(task_id)
-        if task.state is not State.NEEDS_APPROVAL or task.approval is None:
+        if not task.approvals:
             raise TaskError(f"Task {task.id} is not waiting for approval.")
-        log.info("Task %d: the user said %s", task.id, "yes" if allow else "no")
-        task.approval.set_result(allow)
-        task.approval = None
-        self._set(task, State.WORKING, "", delivered=True)
+        prompt, future = task.approvals.pop(0)
+        log.info("Task %d: the user said %s to: %s", task.id, "yes" if allow else "no", prompt)
+        future.set_result(allow)
+        self._show_next_question(task, delivered=True)
         return await self._report_when_settled(task)
 
     async def check(self, task_id: int | None = None) -> str:
@@ -210,6 +211,8 @@ class TaskManager:
             await self._interrupt_or_drop(task)
             self._set(task, State.FAILED, outcome)
         except AgentError as error:
+            # The process may be gone; a follow-up reopens the conversation from its transcript.
+            await self._drop_session(task)
             self._set(task, State.FAILED, str(error))
         except Exception:
             log.exception("Task %d failed", task.id)
@@ -218,10 +221,25 @@ class TaskManager:
 
     async def _ask_user(self, task: Task, prompt: str) -> bool:
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-        task.approval = future
+        entry = (prompt, future)
+        task.approvals.append(entry)
         log.info("Task %d asks: %s", task.id, prompt)
-        self._set(task, State.NEEDS_APPROVAL, prompt)
-        return await future
+        if len(task.approvals) == 1:
+            self._set(task, State.NEEDS_APPROVAL, prompt)
+        try:
+            return await future
+        finally:
+            # The agent can withdraw a question (it cancels the callback); never leave it waiting.
+            if entry in task.approvals:
+                task.approvals.remove(entry)
+                if task.state is State.NEEDS_APPROVAL:
+                    self._show_next_question(task, delivered=False)
+
+    def _show_next_question(self, task: Task, *, delivered: bool) -> None:
+        if task.approvals:
+            self._set(task, State.NEEDS_APPROVAL, task.approvals[0][0])
+        else:
+            self._set(task, State.WORKING, "", delivered=delivered)
 
     async def _report_when_settled(self, task: Task) -> str:
         deadline = self._clock() + self._reply_within
@@ -314,9 +332,11 @@ class TaskManager:
         return task
 
     def _release_approval(self, task: Task) -> None:
-        if task.approval is not None and not task.approval.done():
-            task.approval.set_result(False)
-        task.approval = None
+        """Answer every waiting question with no, so the agent never waits forever."""
+        approvals, task.approvals = task.approvals, []
+        for _, future in approvals:
+            if not future.done():
+                future.set_result(False)
 
     async def _end(self, task: Task, state: State) -> None:
         self._release_approval(task)

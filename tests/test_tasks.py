@@ -105,7 +105,37 @@ async def test_stop_releases_a_pending_question(backend):
     manager = make_manager(backend)
     await manager.start("ask:ok?", "home", HOME)
     await manager.stop(1)
-    assert manager._tasks[1].approval is None
+    assert manager._tasks[1].approvals == []
+
+
+async def test_two_questions_at_once_are_asked_one_after_the_other(backend):
+    manager = make_manager(backend)
+    first = await manager.start("asktwo:run npm test|push to main", "web", HOME)
+    assert "run npm test" in first
+    second = await manager.approve(1, True)
+    assert "needs a yes or no. push to main" in second
+    assert "push to main" in await manager.check()  # still waiting, so repeated
+    assert await manager.approve(1, False) == "Task 1 (web) is done: allowed=[True, False]"
+
+
+async def test_a_withdrawn_question_is_not_left_waiting(backend):
+    manager = make_manager(backend, reply_within=0.3)
+    assert "may I?" in await manager.start("withdraw", "home", HOME)
+    await asyncio.sleep(0.1)
+    task = manager._tasks[1]
+    assert task.state is State.WORKING and task.approvals == []
+    assert "still working" in await manager.check()
+    with pytest.raises(TaskError, match="not waiting for approval"):
+        await manager.approve(1, True)
+
+
+async def test_a_dead_process_is_replaced_on_the_next_follow_up(backend):
+    manager = make_manager(backend)
+    reply = await manager.start("process died", "home", HOME)
+    assert reply == "Task 1 (home) failed: Claude Code stopped running. Start a new task."
+    assert backend.sessions[0].closed
+    assert await manager.reply(1, "try again") == "Task 1 (home) is done: answer to try again"
+    assert backend.sessions[1].resume == backend.sessions[0].session_id
 
 
 async def test_timeout_stops_the_turn_and_keeps_the_session(backend):
