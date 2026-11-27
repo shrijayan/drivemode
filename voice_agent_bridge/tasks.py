@@ -201,6 +201,8 @@ class TaskManager:
                         resume=task.resume,
                         fork=task.fork,
                     )
+                    if task.session.note:
+                        task.intro, task.fork = task.session.note, True
                 answer = await task.session.run_turn(text)
             self._set(task, State.DONE, answer)
         except TimeoutError:

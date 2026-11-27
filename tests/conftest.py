@@ -24,6 +24,7 @@ class FakeSession:
         self.backend, self.cwd, self.mode, self.ask_permission = backend, cwd, mode, ask_permission
         self.resume, self.fork = resume, fork
         self.session_id = resume if resume and not fork else None
+        self.note = ""
         self.interrupts = 0
         self.closed = False
         self.release = asyncio.Event()

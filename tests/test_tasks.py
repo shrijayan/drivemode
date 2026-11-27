@@ -225,3 +225,18 @@ async def test_close_ends_everything(backend):
     await manager.start("hello", "b", HOME)
     await manager.close()
     assert all(s.closed for s in backend.sessions)
+
+
+async def test_a_backend_note_is_said_once_and_marks_the_copy(backend):
+    original = backend.open_session
+
+    async def open_with_note(**kwargs):
+        session = await original(**{**kwargs, "fork": True})
+        session.note = "That session is still running in the background, so I continued a copy of it."
+        return session
+
+    backend.open_session = open_with_note
+    manager = make_manager(backend)
+    reply = await manager.start("go on", "finance", HOME, resume="abc", intro="Continuing your earlier session 'x'.")
+    assert reply.startswith("That session is still running in the background, so I continued a copy of it. Task 1")
+    assert manager.task_holding("abc") is None

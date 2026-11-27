@@ -276,3 +276,36 @@ def test_last_reply_is_the_last_text_the_agent_wrote(monkeypatch):
     assert claude.last_reply("s", None) == "Which folder should I clone into?"
     transcript.append(message("assistant", [{"type": "text", "text": "x" * 900}]))
     assert len(claude.last_reply("s", None)) == claude.MAX_REPLY_CHARS
+
+
+class BackgroundSessionClient(FakeClient):
+    """Like Claude Code when the session is running under `claude --bg`: resume fails, a fork works."""
+
+    async def connect(self):
+        if self.options.resume and not self.options.fork_session:
+            self.options.stderr("Error: That session is running in the background (21b503b4). Run `claude attach`")
+            raise RuntimeError("Command failed with exit code 1")
+
+
+async def test_a_session_running_in_the_background_is_continued_as_a_copy(renamed):
+    clients = []
+
+    def factory(options):
+        clients.append(BackgroundSessionClient(options, default_replies))
+        return clients[-1]
+
+    backend = ClaudeBackend(client_factory=factory)
+    session = await backend.open_session(cwd=Path.home(), mode=AccessMode.ASK, ask_permission=never_asked, resume="abc")
+    assert [c.options.fork_session for c in clients] == [False, True]
+    assert "running in the background, so I continued a copy" in session.note
+    assert session.session_id is None  # a fork gets its own ID from its first answer
+
+
+async def test_other_start_failures_are_not_hidden(renamed):
+    class Broken(FakeClient):
+        async def connect(self):
+            raise RuntimeError("no login")
+
+    backend = ClaudeBackend(client_factory=lambda options: Broken(options, default_replies))
+    with pytest.raises(RuntimeError, match="no login"):
+        await backend.open_session(cwd=Path.home(), mode=AccessMode.ASK, ask_permission=never_asked, resume="abc")

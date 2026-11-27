@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import time
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,8 @@ from ..config import AccessMode
 from .base import AgentError, AgentSession, AskPermission, SessionInfo
 
 log = logging.getLogger(__name__)
+# Intended: Read, Grep and Glob are free in ask mode; every other tool reaches can_use_tool via the hook.
+warnings.filterwarnings("ignore", message=r"can_use_tool will not be invoked for: Read, Grep, Glob\.")
 
 CLEANUP_TIMEOUT_SECONDS = 15
 MAX_PROMPT_CHARS = 400
@@ -37,6 +40,7 @@ PATH_START = r"(?<![\w.~/\\-])"
 PATH_END = r"(?=$|[\s'\"`;|&)<>,:])"
 MAX_REPLY_CHARS = 600
 MAX_TITLE_CHARS = 60
+STILL_RUNNING = "is running in the background"
 SESSION_TITLE_PREFIX = "voice: "
 READ_TOOLS = ["Read", "Grep", "Glob"]
 # Free in ask mode: reading, planning and subagents (a subagent's own tool calls are checked too).
@@ -239,8 +243,21 @@ class ClaudeBackend:
     ) -> AgentSession:
         started = time.monotonic()
         options = build_options(cwd, mode, self._model, ask_permission, resume, fork, self._use_claude_settings)
+        stderr: list[str] = []
+        options.stderr = lambda line: (stderr.append(line), log.warning("Claude Code stderr: %s", line.rstrip()))
         client = self._client_factory(options)
-        await client.connect()
+        try:
+            await client.connect()
+        except Exception:
+            if not (resume and not fork and any(STILL_RUNNING in line for line in stderr)):
+                raise
+            # A `claude --bg` session (or another live one) refuses a second writer: continue a copy.
+            log.info("Session %s is still running elsewhere; continuing a copy", resume)
+            session = await self.open_session(
+                cwd=cwd, mode=mode, ask_permission=ask_permission, resume=resume, fork=True
+            )
+            session.note = "That session is still running in the background, so I continued a copy of it."
+            return session
         how = f"{'forking' if fork else 'resuming'} {resume}" if resume else "new"
         log.info("Started Claude Code in %s (%s mode, %s) in %.1fs", cwd, mode, how, time.monotonic() - started)
         return ClaudeSession(client, self._cleanup_timeout, None if fork else resume, cwd=cwd, name_it=resume is None)
@@ -291,6 +308,7 @@ class ClaudeSession:
         name_it: bool = False,
     ) -> None:
         self.session_id = session_id
+        self.note = ""
         self._client = client
         self._cleanup_timeout = cleanup_timeout
         self._cwd = cwd

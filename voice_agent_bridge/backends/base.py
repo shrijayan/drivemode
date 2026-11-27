@@ -31,6 +31,7 @@ class SessionInfo:
 
 class AgentSession(Protocol):
     session_id: str | None  # the agent's own ID for this conversation, once known
+    note: str  # said once to the user when the backend had to change plans (e.g. continued a copy)
 
     async def run_turn(self, text: str) -> str:
         """Send one message and return the agent's final answer. Raises AgentError."""
