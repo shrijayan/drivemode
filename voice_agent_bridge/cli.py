@@ -29,6 +29,7 @@ from .config import (
     load_config,
     set_access_mode,
 )
+from .hook import publish_hook_address, run_hook
 from .onboarding import MODE_LABELS, run_setup
 from .server import HOST, build_app
 from .tasks import TaskManager
@@ -65,9 +66,13 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("logs", help="show the end of the background bridge's log")
     commands.add_parser("token", help="create a personal access token for MCP clients that accept a header")
     commands.add_parser("logout", help="sign out every connected app")
+    hook = commands.add_parser("hook", help="(used by Claude Code) forward a hook event to the running bridge")
+    hook.add_argument("--home", help="the bridge's settings folder")
 
     args = parser.parse_args(argv)
     folder = app_dir()
+    if args.command == "hook":
+        raise SystemExit(run_hook(Path(args.home) if args.home else folder))
     try:
         match args.command:
             case "setup":
@@ -107,7 +112,7 @@ def run_bridge(folder: Path, log_file: str | None = None) -> None:
     )
     config_path = folder / CONFIG_FILE
     config = load_config(config_path)
-    backend = create_backend(config)
+    backend = create_backend(config, folder)
     manager = TaskManager(
         backend,
         lambda: load_config(config_path).access_mode,
@@ -124,7 +129,7 @@ def run_bridge(folder: Path, log_file: str | None = None) -> None:
         allowed_redirect_hosts=config.allowed_redirect_hosts,
         show_code=show_sign_in_code,
     )
-    app = build_app(config, manager, backend, auth)
+    app = build_app(config, manager, backend, auth, hook_secret=publish_hook_address(folder, config.port))
     ngrok = _start_tunnel(config)
     try:
         log.info("Connector URL for the Claude app: %s", config.public_url)
@@ -183,6 +188,7 @@ def print_sessions(folder: Path) -> None:
     for row in rows:
         print(f"Task {row['id']} ({row['place']}, {row['state']}): {row['request'][:70]}")
         if row["session_id"]:
+            print(f"  watch or join live:     claude attach {shlex.quote(row['session_id'][:8])}")
             print(f"  continue in a terminal: {resume_command(row['cwd'], row['session_id'])}")
 
 

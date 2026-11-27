@@ -23,7 +23,12 @@ mode hand work to Claude Code on the owner's computer. Start with [README.md](RE
   (`describe_request` returns None), so a spoken yes always covers the whole command.
 - `auth.json` is the source of truth for apps and tokens; `AuthStore.sync()` runs before every read
   and write so the CLI's `logout` and `token` reach a running bridge.
-- Access modes: `full` = `bypassPermissions`; `read-only` = only Read/Grep/Glob with `dontAsk` and no
+- Default backend is `claude_bg.py`: real `claude --bg` sessions with bridge hooks in `--settings`.
+  A follow-up must `claude stop` first and resume **without flags** (flags or no stop start a copy;
+  verified live). `/hooks` requires the per-start secret from `hook.json` (the tunnel exposes the
+  path). When the bridge is down the hook denies PreToolUse. Request text is neutralised
+  (`spoken_text`). Untrusted folders fall back to the SDK backend.
+- Access modes (SDK backend; the background backend decides the same way in its PreToolUse hook): `full` = `bypassPermissions`; `read-only` = only Read/Grep/Glob with `dontAsk` and no
   own setup; `ask` = `default` mode plus a `PreToolUse` hook that forces "ask" for every tool outside
   `FREE_IN_ASK_MODE`, because the owner's own allow rules or `defaultMode` would otherwise skip the
   voice question (seen live). `SECRET_FILE_RULES` are denied in `ask` and `read-only`.

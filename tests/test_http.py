@@ -321,3 +321,22 @@ async def test_find_and_continue_an_earlier_session(tmp_path):
 
         unknown = await client.call_tool("start_task", {"request": "x", "session": "zzzz"})
         assert unknown.is_error and "no recent session" in unknown.content[0].text
+
+
+async def test_hooks_endpoint_needs_the_per_start_secret(tmp_path):
+    class HookBackend(FakeBackend):
+        async def handle_hook(self, event):
+            return {"seen": event["hook_event_name"]}
+
+    backend = HookBackend()
+    config = config_from_dict({"public_url": PUBLIC_URL, "home_dir": str(tmp_path)})
+    app = build_app(config, make_manager(backend), backend, Bridge(tmp_path).auth, hook_secret="s3cret-value")
+    async with serve(app) as base, httpx2.AsyncClient() as http:
+        event = {"hook_event_name": "Stop"}
+        assert (await http.post(f"{base}/hooks", json=event)).status_code == 403
+        wrong = await http.post(f"{base}/hooks", json=event, headers={"X-Bridge-Secret": "guess"})
+        assert wrong.status_code == 403
+        right = await http.post(f"{base}/hooks", json=event, headers={"X-Bridge-Secret": "s3cret-value"})
+        assert right.status_code == 200 and right.json() == {"seen": "Stop"}
+        bad = await http.post(f"{base}/hooks", content=b"[1]", headers={"X-Bridge-Secret": "s3cret-value"})
+        assert bad.status_code == 400

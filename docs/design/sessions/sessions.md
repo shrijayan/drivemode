@@ -27,14 +27,18 @@ without starting an agent.
 |---|---|---|
 | Within 10 minutes | Fork: a copy with a new ID | It may still be open in a terminal; two writers would interleave one transcript. |
 | Earlier | Resume in place | The terminal sees the voice turns on its next `claude --resume`. |
+| Still running (`claude --bg`), at any age | Copy, reported by Claude Code | Claude Code refuses a second writer; the reply says "still running in the background, so I continued a copy". |
 
 The first reply says which happened ("Continuing your earlier session …" or "… so I am continuing a
 copy of it"). A session already open in a bridge task is refused with a pointer to `reply_to_task`.
 
-## Naming
+## Seeing voice sessions in Claude Code
 
-New voice sessions are titled `voice: <first words of the request>` (SDK `rename_session`) after
-their first turn, so they stand out in `claude --resume` and can be found by name.
+With the default backend every task is a real background session named `voice: <first words of the
+request>`. While it runs it is listed by `claude agents` and can be joined live with `claude attach
+<id>`; `claude logs <id>` prints its screen. After it stops, `/resume` lists it like any terminal
+session. (Sessions on the SDK fallback are hidden from the `/resume` picker by Claude Code, which
+skips SDK-tagged sessions; `claude --resume <id>` still works.)
 
 ## Back from the terminal
 

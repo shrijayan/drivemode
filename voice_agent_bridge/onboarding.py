@@ -110,7 +110,7 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
     else:
         print("Start it yourself with: voice-agent-bridge run")
 
-    finish(config.public_url)
+    finish(config.public_url, interactive=not args.yes)
 
 
 def ensure_claude_login(run=subprocess.run) -> None:
@@ -179,13 +179,15 @@ def choose_public_link(args: argparse.Namespace, ask: Prompter) -> tuple[Tunnel,
     return Tunnel.TAILSCALE, f"https://{host}/mcp"
 
 
-def finish(public_url: str) -> None:
-    copied = copy_to_clipboard(public_url)
+def finish(public_url: str, interactive: bool = True) -> None:
+    """Hand over the URL. Scripted runs (--yes) leave the clipboard and browser alone."""
+    copied = interactive and copy_to_clipboard(public_url)
     print("\nDone. Last step, in the Claude app:")
     print(f"  1. Settings > Connectors > Add custom connector, paste {public_url}" + (" (copied)" if copied else ""))
     print("  2. Click Connect, then type the 6-digit code that appears on this computer.")
     print("  3. Set the connector's tools to Always allow, so voice mode does not stop to confirm.")
-    webbrowser.open(CONNECTORS_PAGE)
+    if interactive:
+        webbrowser.open(CONNECTORS_PAGE)
 
 
 def copy_to_clipboard(text: str) -> bool:

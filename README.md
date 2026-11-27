@@ -81,17 +81,19 @@ Your own Claude Code setup (settings, MCP servers, CLAUDE.md, skills) is loaded 
 (`use_claude_settings` in the settings file), but `ask` always asks, even where your settings would
 allow a tool.
 
-## Continue in the terminal
+## Same Claude Code as your terminal
+
+Every voice task is a real Claude Code background session, started with your own `claude` and your
+settings, MCP servers and skills, and named `voice: …`:
 
 ```sh
-voice-agent-bridge sessions
-# Task 1 (finance, done): what is the status of the finance platform
-#   continue in a terminal: cd ~/projects/finance && claude --resume 5f1c…
+claude agents                 # see every voice task next to your own sessions
+claude attach <id>            # jump into one live, in your terminal
+voice-agent-bridge sessions   # the attach and resume command for each task
 ```
 
-Voice sessions are ordinary Claude Code sessions titled `voice: …`, so they also show in
-`claude --resume`. If you continue one in the terminal and go back to voice, the bridge picks up
-what you did there.
+After a task stops, `/resume` lists it like any other session. If you continue one in the terminal
+and go back to voice, the bridge picks up what you did there.
 
 ## Commands
 

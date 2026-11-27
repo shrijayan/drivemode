@@ -18,7 +18,7 @@ def test_resume_command_quotes_hostile_folder_names():
 def test_setup_with_flags_writes_settings_and_mode_changes_them(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("VOICE_AGENT_BRIDGE_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(onboarding, "ensure_claude_login", lambda: None)
-    monkeypatch.setattr(onboarding, "finish", lambda url: print(url))
+    monkeypatch.setattr(onboarding, "finish", lambda url, interactive: print(url))
     args = ["setup", "--mode", "full", "--tunnel", "none", "--public-url", "https://box.example/mcp", "--no-service"]
     cli.main([*args, "--home", str(tmp_path), "--projects", str(tmp_path), "--model", "", "--yes"])
     config = load_config(tmp_path / "home" / "config.json")

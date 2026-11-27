@@ -87,7 +87,7 @@ def config_from_dict(data: Mapping[str, Any]) -> Config:
     defaults = Config(public_url="https://placeholder.invalid/mcp")
     return Config(
         public_url=_public_url(data["public_url"]),
-        agent=_choice(data, "agent", {"claude"}, defaults.agent),
+        agent=_choice(data, "agent", {"claude", "claude-sdk"}, defaults.agent),
         access_mode=AccessMode(_choice(data, "access_mode", set(AccessMode), defaults.access_mode)),
         tunnel=Tunnel(_choice(data, "tunnel", set(Tunnel), defaults.tunnel)),
         home_dir=_folder(data.get("home_dir", str(defaults.home_dir)), "home_dir"),

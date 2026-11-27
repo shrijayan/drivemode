@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hmac
+import json
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import MCPServer
@@ -14,11 +16,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
 from .auth import LOGIN_PATH, SCOPE, BuiltInAuth
 from .backends import Backend, SessionInfo
 from .config import Config
+from .hook import HOOK_PATH, SECRET_HEADER
 from .projects import normalize, resolve_place
 from .tasks import TaskError, TaskManager
 
@@ -30,6 +35,7 @@ SESSIONS_LISTED = 5
 SESSIONS_SEARCHED = 200
 SHORT_ID_CHARS = 8
 LIVE_SESSION_SECONDS = 600
+MAX_HOOK_BYTES = 1_000_000
 
 INSTRUCTIONS = """\
 These tools run {agent} on the user's own computer, so you can act as their hands-free assistant \
@@ -75,12 +81,35 @@ def describe_sessions(sessions: list[SessionInfo], now: float) -> str:
     return "\n".join(lines)
 
 
+def hook_endpoint(secret: str, handle_hook: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]):
+    """Claude Code's hooks (through `voice-agent-bridge hook`) report here. The public tunnel reaches this
+    path too, so the per-start secret is required."""
+
+    async def endpoint(request: Request) -> Response:
+        given = request.headers.get(SECRET_HEADER, "")
+        if not hmac.compare_digest(given.encode(), secret.encode()):
+            log.warning("Rejected a hook call without the right secret")
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        if int(request.headers.get("content-length") or MAX_HOOK_BYTES + 1) > MAX_HOOK_BYTES:
+            return JSONResponse({"error": "too large"}, status_code=413)
+        try:
+            event = json.loads(await request.body())
+        except ValueError:
+            return JSONResponse({"error": "not json"}, status_code=400)
+        if not isinstance(event, dict):
+            return JSONResponse({"error": "not an object"}, status_code=400)
+        return JSONResponse(await handle_hook(event))
+
+    return endpoint
+
+
 def build_server(
     config: Config,
     manager: TaskManager,
     backend: Backend,
     *,
     auth_provider: BuiltInAuth | None = None,
+    hook_secret: str | None = None,
     clock=time.time,
 ) -> MCPServer:
     @asynccontextmanager
@@ -110,6 +139,9 @@ def build_server(
     )
     if auth_provider is not None:
         server.custom_route(LOGIN_PATH, methods=["GET", "POST"])(auth_provider.login_page)
+    handle_hook = getattr(backend, "handle_hook", None)
+    if hook_secret is not None and handle_hook is not None:
+        server.custom_route(HOOK_PATH, methods=["POST"])(hook_endpoint(hook_secret, handle_hook))
 
     def place_of(project: str | None):
         return resolve_place(project, config.home_dir, config.project_roots)
@@ -227,11 +259,17 @@ def build_server(
     return server
 
 
-def build_app(config: Config, manager: TaskManager, backend: Backend, auth_provider: BuiltInAuth) -> ASGIApp:
+def build_app(
+    config: Config,
+    manager: TaskManager,
+    backend: Backend,
+    auth_provider: BuiltInAuth,
+    hook_secret: str | None = None,
+) -> ASGIApp:
     host = config.public_host
     security = TransportSecuritySettings(
         allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", host, f"{host}:443"],
         allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*", f"https://{host}"],
     )
-    server = build_server(config, manager, backend, auth_provider=auth_provider)
+    server = build_server(config, manager, backend, auth_provider=auth_provider, hook_secret=hook_secret)
     return server.streamable_http_app(streamable_http_path=config.mcp_path, host=HOST, transport_security=security)

@@ -11,7 +11,7 @@ bridge with a message naming the key.
 | Key | Default | Meaning |
 |---|---|---|
 | `public_url` | required | Connector URL, `https://<host>/mcp`. https and port 443 only (`http://localhost` allowed for testing). |
-| `agent` | `claude` | The backend. Only `claude` exists. |
+| `agent` | `claude` | `claude`: real background sessions with your `claude` (SDK sessions when `claude` is not on PATH or the folder is untrusted). `claude-sdk`: always SDK sessions. |
 | `access_mode` | `ask` | `ask`, `read-only` or `full`; see the README. Read for every new task. |
 | `tunnel` | `tailscale` | `tailscale`, `ngrok` or `none` (started by `run`). |
 | `home_dir` | your home folder | Where tasks that name no project run. |
