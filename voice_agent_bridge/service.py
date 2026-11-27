@@ -1,0 +1,111 @@
+"""Start the bridge when the user logs in: launchd (macOS), systemd --user (Linux), Task Scheduler (Windows)."""
+
+from __future__ import annotations
+
+import os
+import platform
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+
+from .config import HOME_ENV, ConfigError
+
+LABEL = "dev.voice-agent-bridge"
+LOG_FILE = "bridge.log"
+WINDOWS_TASK = "VoiceAgentBridge"
+
+
+def run_command(folder: Path) -> list[str]:
+    """The interpreter of this install, so the service runs exactly what setup ran."""
+    return [sys.executable, "-m", "voice_agent_bridge", "run", "--log-file", str(folder / LOG_FILE)]
+
+
+def service_environment(folder: Path) -> dict[str, str]:
+    # Services start with a bare PATH; keep the user's, so Tailscale and git are found.
+    env = {"PATH": os.environ.get("PATH", ""), HOME_ENV: str(folder)}
+    return env
+
+
+def launchd_plist(folder: Path) -> bytes:
+    return plistlib.dumps(
+        {
+            "Label": LABEL,
+            "ProgramArguments": run_command(folder),
+            "EnvironmentVariables": service_environment(folder),
+            "RunAtLoad": True,
+            "KeepAlive": {"SuccessfulExit": False},
+            "ThrottleInterval": 10,
+        }
+    )
+
+
+def systemd_unit(folder: Path) -> str:
+    command = " ".join(_systemd_quote(part) for part in run_command(folder))
+    env = "\n".join(f"Environment={_systemd_quote(f'{k}={v}')}" for k, v in service_environment(folder).items())
+    return f"""[Unit]
+Description=Voice Agent Bridge
+After=network-online.target
+
+[Service]
+ExecStart={command}
+{env}
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+"""
+
+
+def install(folder: Path, run=subprocess.run) -> str:
+    """Install and start the service; returns where its log goes."""
+    log_file = folder / LOG_FILE
+    folder.mkdir(parents=True, exist_ok=True)
+    os.close(os.open(log_file, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600))
+    match platform.system():
+        case "Darwin":
+            path = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(launchd_plist(folder))
+            domain = f"gui/{os.getuid()}"
+            run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
+            _check(run(["launchctl", "bootstrap", domain, str(path)], capture_output=True, text=True), "launchctl")
+        case "Linux":
+            path = Path.home() / ".config" / "systemd" / "user" / "voice-agent-bridge.service"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(systemd_unit(folder), encoding="utf-8")
+            _check(run(["systemctl", "--user", "daemon-reload"], capture_output=True, text=True), "systemctl")
+            command = ["systemctl", "--user", "enable", "--now", "voice-agent-bridge.service"]
+            _check(run(command, capture_output=True, text=True), "systemctl")
+        case "Windows":
+            command_line = subprocess.list2cmdline(run_command(folder))
+            create = ["schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", WINDOWS_TASK, "/TR", command_line]
+            _check(run(create, capture_output=True, text=True), "schtasks")
+            _check(run(["schtasks", "/Run", "/TN", WINDOWS_TASK], capture_output=True, text=True), "schtasks")
+        case other:
+            raise ConfigError(f"Starting at login is not supported on {other}. Run `voice-agent-bridge run` instead.")
+    return str(log_file)
+
+
+def uninstall(run=subprocess.run) -> None:
+    match platform.system():
+        case "Darwin":
+            run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+            (Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist").unlink(missing_ok=True)
+        case "Linux":
+            command = ["systemctl", "--user", "disable", "--now", "voice-agent-bridge.service"]
+            run(command, capture_output=True)
+            (Path.home() / ".config" / "systemd" / "user" / "voice-agent-bridge.service").unlink(missing_ok=True)
+        case "Windows":
+            run(["schtasks", "/End", "/TN", WINDOWS_TASK], capture_output=True)
+            run(["schtasks", "/Delete", "/F", "/TN", WINDOWS_TASK], capture_output=True)
+
+
+def _check(done: subprocess.CompletedProcess, name: str) -> None:
+    if done.returncode != 0:
+        raise ConfigError(f"{name} failed: {(done.stderr or done.stdout or '').strip()[:300]}")
+
+
+def _systemd_quote(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'

@@ -27,26 +27,41 @@ Android). Other voice apps (ChatGPT) and agents (Codex, Cursor, Gemini) are plan
 
 ## Install
 
-Requirements: macOS, Linux or Windows; [uv](https://docs.astral.sh/uv/); Claude Code logged in on
-this computer (a Claude subscription works); a Claude plan with custom connectors; and
-[Tailscale](https://tailscale.com/download) (recommended) or [ngrok](https://ngrok.com/download)
-for a public HTTPS address.
+You need a Claude plan with custom connectors (Free allows one). Everything else the installer sets up.
 
 ```sh
-uv tool install git+https://github.com/<owner>/voice-agent-bridge
-voice-agent-bridge setup     # asks the access mode, your project folders and the tunnel
-voice-agent-bridge run       # starts the bridge and the tunnel, prints the connector URL
+# macOS and Linux
+curl -fsSL https://raw.githubusercontent.com/<owner>/voice-agent-bridge/main/install.sh | sh
 ```
 
-For Tailscale, turn on HTTPS certificates and allow Funnel for this machine once in the Tailscale
-admin console. The address (`https://<machine>.<tailnet>.ts.net/mcp`) never changes.
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/<owner>/voice-agent-bridge/main/install.ps1 | iex
+```
+
+The installer adds [uv](https://docs.astral.sh/uv/) if needed, installs the bridge and starts the
+guided setup:
+
+1. **Claude Code**: checks it is signed in, or opens the sign-in.
+2. **Access mode**: one choice (see below).
+3. **Folders**: where your projects live (default `~/projects`).
+4. **Public link**: if you already use [Tailscale](https://tailscale.com), it says so and uses it.
+   If not, it explains why it needs it and asks to install it (Homebrew on macOS, Tailscale's
+   official script on Linux, winget on Windows). The browser then opens to sign in (or create a free
+   account) and to enable Funnel with one click. The link (`https://<machine>.<tailnet>.ts.net/mcp`)
+   never changes. ngrok or your own https address work too.
+5. **Start at login**: runs the bridge in the background now and after every login.
+
+At the end the connector URL is on your clipboard and claude.ai's connector page is open.
+
+Already have uv? `uv tool install voice-agent-bridge && voice-agent-bridge setup`.
 
 ## Connect the Claude app
 
 1. On claude.ai open **Settings > Connectors > Add custom connector**, paste the connector URL and
    click **Add**, then **Connect**.
-2. A page asks for a 6-digit code. The code appears in the terminal running the bridge (and as a
-   desktop notification). Type it in. The app stays signed in from then on.
+2. A page asks for a 6-digit code. It appears as a desktop notification (and in
+   `voice-agent-bridge logs`). Type it in. The app stays signed in from then on.
 3. In a chat, turn the connector on. On its settings page, set the tools to **Always allow** so voice
    mode does not stop for confirmations.
 
@@ -82,8 +97,10 @@ what you did there.
 
 | Command | Does |
 |---|---|
-| `setup` | Writes the settings file (asks questions; every answer also has a flag, see `setup --help`). |
-| `run` | Starts the bridge and the tunnel. |
+| `setup` | Guided setup (every answer also has a flag, `--yes` takes all defaults; see `setup --help`). |
+| `run` | Starts the bridge and the tunnel in this terminal. |
+| `service install\|uninstall` | Starts the bridge at login (launchd, systemd, Task Scheduler), or stops doing so. |
+| `logs` | Shows the end of the background bridge's log. |
 | `mode [ask\|read-only\|full]` | Shows or changes the access mode. |
 | `sessions` | Lists the bridge's tasks with the `claude --resume` command for each. |
 | `token` | Creates a personal access token for MCP clients that accept a header (MCP Inspector, scripts). |

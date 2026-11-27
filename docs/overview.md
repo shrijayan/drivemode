@@ -35,11 +35,14 @@ In scope now:
 Not in scope yet (roadmap, in order):
 
 1. Menu-bar / tray icon: on/off, access-mode dropdown, sign-in codes, live tasks with "Open in
-   terminal". Start at login (launchd, systemd, Task Scheduler).
-2. Hands-free for sessions started in the owner's own terminal: Claude Code hooks
+   terminal". (Start at login already exists: `voice-agent-bridge service install`.)
+2. "Do you have your own domain?" in setup: a Cloudflare named tunnel on the user's domain, as an
+   alternative to Tailscale.
+3. Publish to PyPI so the installers' default `voice-agent-bridge` package resolves.
+4. Hands-free for sessions started in the owner's own terminal: Claude Code hooks
    (`PermissionRequest`, `Notification`, `Stop`) that forward prompts to the bridge and wait for the
    spoken answer.
-3. More voice apps (ChatGPT: add `chatgpt.com` to `allowed_redirect_hosts` and test) and more agents
+5. More voice apps (ChatGPT: add `chatgpt.com` to `allowed_redirect_hosts` and test) and more agents
    (Codex, Cursor, Antigravity, Gemini), most likely through one ACP (Agent Client Protocol) backend.
 
 Known limit: voice apps cannot be pushed to. The user asks "anything new?" and `check_tasks` waits

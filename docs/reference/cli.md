@@ -1,16 +1,48 @@
 # CLI
-> The voice-agent-bridge commands and what each one changes.
+> The voice-agent-bridge commands, the installers and what each one changes.
 
-Code: [voice_agent_bridge/cli.py](../../voice_agent_bridge/cli.py) and
-[voice_agent_bridge/tunnel.py](../../voice_agent_bridge/tunnel.py).
+Code: [voice_agent_bridge/cli.py](../../voice_agent_bridge/cli.py),
+[voice_agent_bridge/onboarding.py](../../voice_agent_bridge/onboarding.py),
+[voice_agent_bridge/tunnel.py](../../voice_agent_bridge/tunnel.py),
+[voice_agent_bridge/service.py](../../voice_agent_bridge/service.py).
+
+## Installers
+
+[install.sh](../../install.sh) (macOS, Linux) and [install.ps1](../../install.ps1) (Windows) install
+uv if missing, run `uv tool install voice-agent-bridge` (override the source with
+`VOICE_AGENT_BRIDGE_PACKAGE`, for example a git URL or a local folder), then start `setup` reading
+from the terminal.
+
+## Commands
 
 | Command | Effect |
 |---|---|
-| `setup [--mode] [--tunnel] [--public-url] [--home] [--projects …] [--model] [--port]` | Asks for anything not given as a flag and writes `config.json`. With Tailscale, reads the machine name from `tailscale status --json`. |
-| `run` | Starts the tunnel (`tailscale funnel --bg --https=443 http://127.0.0.1:<port>`, or an `ngrok http --url=<domain>` child process), then the server. Logs the connector URL and access mode. Sign-in codes are printed to stderr and shown as a desktop notification (macOS `osascript`, Linux `notify-send`). |
+| `setup [--mode] [--tunnel] [--public-url] [--home] [--projects …] [--model] [--port] [--yes] [--no-service]` | The five guided steps below; writes `config.json`. |
+| `run [--log-file]` | Starts the tunnel (`tailscale funnel --bg --https=443 http://127.0.0.1:<port>`, or an `ngrok http --url=<domain>` child process), then the server. Sign-in codes go to stderr and a desktop notification (macOS `osascript`, Linux `notify-send`). With `--log-file`, stderr and the log go to that file. |
 | `mode [value]` | Prints or sets `access_mode`. New tasks pick it up without a restart. |
-| `sessions` | Reads `tasks.json` and prints each task with `cd <folder> && claude --resume <id>`. |
+| `sessions` | Reads `tasks.json` and prints each task with a quoted `cd <folder> && claude --resume <id>`. |
+| `service install` / `uninstall` | macOS: `~/Library/LaunchAgents/dev.voice-agent-bridge.plist` via `launchctl bootstrap`. Linux: `~/.config/systemd/user/voice-agent-bridge.service`, enabled with `systemctl --user`. Windows: a Task Scheduler task `VoiceAgentBridge` at logon. Each runs this install's Python with `-m voice_agent_bridge run --log-file <settings folder>/bridge.log`, with the PATH from setup time. |
+| `logs` | Prints the last 40 lines of `bridge.log`. |
 | `token` | Prints a new non-expiring access token once. |
-| `logout` | Deletes every registered app and token. |
+| `logout` | Deletes every registered app and token; a running bridge notices at once. |
+
+## Setup steps
+
+1. **Claude Code**: runs the SDK's bundled `claude auth status`; if not signed in, `claude auth login`.
+2. **Access mode**: one choice.
+3. **Folders**: home folder and project folders.
+4. **Public link**:
+   - Tailscale found and running: "Using your existing Tailscale: <host>".
+   - Not installed: explains why it is needed and asks to install it: `brew install --cask
+     tailscale-app` (then opens the app once for macOS's VPN approval), Tailscale's official
+     `install.sh` on Linux, `winget` on Windows, otherwise the download page.
+   - Not signed in: `tailscale up`, opening its sign-in link in the browser.
+   - If public port 443 already forwards somewhere else, asks before replacing it.
+   - `tailscale funnel` opens Tailscale's one-click "enable Funnel" link when needed, and is retried
+     once after the user enables it.
+   - Declining Tailscale offers ngrok or an own https address.
+5. **Start at login**: `service install`.
+
+Finally the connector URL is copied to the clipboard and claude.ai's connector page opens.
 
 Tailscale Funnel stays on after the bridge stops; turn it off with `tailscale funnel --https=443 off`.

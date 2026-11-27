@@ -4,7 +4,7 @@ import shlex
 
 import pytest
 
-from voice_agent_bridge import cli
+from voice_agent_bridge import cli, onboarding
 from voice_agent_bridge.config import AccessMode, load_config
 
 
@@ -17,8 +17,10 @@ def test_resume_command_quotes_hostile_folder_names():
 
 def test_setup_with_flags_writes_settings_and_mode_changes_them(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("VOICE_AGENT_BRIDGE_HOME", str(tmp_path / "home"))
-    args = ["setup", "--mode", "full", "--tunnel", "none", "--public-url", "https://box.example/mcp"]
-    cli.main([*args, "--home", str(tmp_path), "--projects", str(tmp_path), "--model", ""])
+    monkeypatch.setattr(onboarding, "ensure_claude_login", lambda: None)
+    monkeypatch.setattr(onboarding, "finish", lambda url: print(url))
+    args = ["setup", "--mode", "full", "--tunnel", "none", "--public-url", "https://box.example/mcp", "--no-service"]
+    cli.main([*args, "--home", str(tmp_path), "--projects", str(tmp_path), "--model", "", "--yes"])
     config = load_config(tmp_path / "home" / "config.json")
     assert config.access_mode is AccessMode.FULL and config.model is None and config.project_roots == (tmp_path,)
     cli.main(["mode", "read-only"])
