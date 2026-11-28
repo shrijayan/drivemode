@@ -1,9 +1,9 @@
-# Voice Agent Bridge installer for Windows (PowerShell):
-#   irm https://raw.githubusercontent.com/<owner>/voice-agent-bridge/main/install.ps1 | iex
-# Installs uv (if missing) and voice-agent-bridge, then starts the guided setup.
+# Drivemode installer for Windows (PowerShell):
+#   irm https://raw.githubusercontent.com/shrijayan/drivemode/main/install.ps1 | iex
+# Installs uv (if missing) and drivemode, then starts the guided setup.
 $ErrorActionPreference = "Stop"
 
-$Package = if ($env:VOICE_AGENT_BRIDGE_PACKAGE) { $env:VOICE_AGENT_BRIDGE_PACKAGE } else { "voice-agent-bridge" }
+$Package = if ($env:DRIVEMODE_PACKAGE) { $env:DRIVEMODE_PACKAGE } else { "git+https://github.com/shrijayan/drivemode" }
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host "Installing uv, the Python tool installer (https://docs.astral.sh/uv/)..."
@@ -11,7 +11,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 
-Write-Host "Installing Voice Agent Bridge..."
+Write-Host "Installing Drivemode..."
 uv tool install --force $Package
-$Bin = Join-Path (uv tool dir --bin) "voice-agent-bridge.exe"
+$Bin = Join-Path (uv tool dir --bin) "drivemode.exe"
 & $Bin setup

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from voice_agent_bridge.backends import AgentError, SessionInfo
-from voice_agent_bridge.config import AccessMode
-from voice_agent_bridge.tasks import TaskManager
+from drivemode.backends import AgentError, SessionInfo
+from drivemode.config import AccessMode
+from drivemode.tasks import TaskManager
 
 _ids = itertools.count(1)
 
@@ -84,7 +84,7 @@ class FakeBackend:
     async def search_sessions(self, query, near, within_days, limit):
         import time
 
-        from voice_agent_bridge.session_search import Candidate, rank
+        from drivemode.session_search import Candidate, rank
 
         candidates = [Candidate(s, f"{s.title}\n{s.last_reply}") for s in self.listed]
         return rank(candidates, query, near=near, within_days=within_days, now=time.time(), limit=limit)

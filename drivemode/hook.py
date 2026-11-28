@@ -1,4 +1,4 @@
-"""`voice-agent-bridge hook`: the command Claude Code runs for each hook event in a bridge session.
+"""`drivemode hook`: the command Claude Code runs for each hook event in a bridge session.
 
 It forwards the event to the running bridge and prints the bridge's answer (for PreToolUse: allow or
 deny, after the spoken yes or no). The bridge's address and a per-start secret are in hook.json.
@@ -20,7 +20,7 @@ HOOK_FILE = "hook.json"
 HOOK_PATH = "/hooks"
 SECRET_HEADER = "X-Bridge-Secret"
 WAIT_SECONDS = 3600  # a spoken yes can take a while; Claude Code's own hook timeout ends it sooner
-NOT_RUNNING = "Voice Agent Bridge is not running, so nobody can approve this right now. Say so and stop."
+NOT_RUNNING = "Drivemode is not running, so nobody can approve this right now. Say so and stop."
 
 
 def publish_hook_address(folder: Path, port: int) -> str:

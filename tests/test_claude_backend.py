@@ -13,8 +13,8 @@ from claude_agent_sdk import (
     ToolPermissionContext,
 )
 
-from voice_agent_bridge.backends import AgentError, claude
-from voice_agent_bridge.backends.claude import (
+from drivemode.backends import AgentError, claude
+from drivemode.backends.claude import (
     READ_TOOLS,
     SCREEN_ONLY_TOOLS,
     SECRET_FILE_RULES,
@@ -22,7 +22,7 @@ from voice_agent_bridge.backends.claude import (
     build_options,
     describe_request,
 )
-from voice_agent_bridge.config import AccessMode
+from drivemode.config import AccessMode
 
 pytestmark = pytest.mark.anyio
 

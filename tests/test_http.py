@@ -16,10 +16,10 @@ from conftest import FakeBackend, make_manager, owner_only
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from voice_agent_bridge.auth import MAX_FAILED_CODES, AuthStore, BuiltInAuth
-from voice_agent_bridge.backends import SessionInfo
-from voice_agent_bridge.config import config_from_dict
-from voice_agent_bridge.server import build_app
+from drivemode.auth import MAX_FAILED_CODES, AuthStore, BuiltInAuth
+from drivemode.backends import SessionInfo
+from drivemode.config import config_from_dict
+from drivemode.server import build_app
 
 pytestmark = pytest.mark.anyio
 
@@ -196,10 +196,10 @@ async def test_logout_and_token_from_the_cli_reach_a_running_bridge(tmp_path):
     bridge = Bridge(tmp_path)
     async with serve(bridge.app) as base, httpx2.AsyncClient() as http:
         client_id, tokens = await full_sign_in(bridge, http, base)
-        cli_token = bridge.make_auth().create_personal_token()  # `voice-agent-bridge token`, another process
+        cli_token = bridge.make_auth().create_personal_token()  # `drivemode token`, another process
         assert await bridge.auth.load_access_token(cli_token) is not None
 
-        AuthStore(bridge.store_path).sign_out_everyone()  # `voice-agent-bridge logout`
+        AuthStore(bridge.store_path).sign_out_everyone()  # `drivemode logout`
         for token in (tokens["access_token"], cli_token):
             rejected = await http.post(
                 f"{base}/mcp", json=INITIALIZE, headers={**ACCEPT, "Authorization": f"Bearer {token}"}

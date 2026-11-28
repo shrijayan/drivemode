@@ -1,4 +1,4 @@
-"""`voice-agent-bridge setup`: from a fresh install to a URL to paste into the Claude app."""
+"""`drivemode setup`: from a fresh install to a URL to paste into the Claude app."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ class Prompter:
 
 def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None = None) -> None:
     ask = prompter or Prompter(args.yes)
-    print("Voice Agent Bridge setup. Press Enter to accept the [default].\n")
+    print("Drivemode setup. Press Enter to accept the [default].\n")
 
     _step(1, "Claude Code")
     ensure_claude_login()
@@ -104,11 +104,11 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
     print(f"Saved {folder / CONFIG_FILE}")
 
     _step(5, "Start automatically")
-    if not args.no_service and ask.confirm("Start Voice Agent Bridge now and whenever you log in?"):
+    if not args.no_service and ask.confirm("Start Drivemode now and whenever you log in?"):
         log_file = service.install(folder)
-        print(f"Running in the background. Log: {log_file}  (stop: voice-agent-bridge service uninstall)")
+        print(f"Running in the background. Log: {log_file}  (stop: drivemode service uninstall)")
     else:
-        print("Start it yourself with: voice-agent-bridge run")
+        print("Start it yourself with: drivemode run")
 
     finish(config.public_url, interactive=not args.yes)
 
@@ -146,7 +146,7 @@ def choose_public_link(args: argparse.Namespace, ask: Prompter) -> tuple[Tunnel,
     cli = tailscale_cli()
     if cli is None:
         print(
-            "Voice Agent Bridge uses Tailscale (free) to give this computer a public https link that the "
+            "Drivemode uses Tailscale (free) to give this computer a public https link that the "
             "Claude app can reach. The link never changes."
         )
         if not ask.confirm("Install Tailscale now?"):

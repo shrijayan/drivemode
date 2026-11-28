@@ -1,4 +1,4 @@
-# Voice Agent Bridge
+# Drivemode
 
 Talk to Claude Code on your computer from the Claude app's voice mode, hands-free.
 
@@ -9,7 +9,7 @@ read to you and your spoken answer goes back. Several projects can run at once, 
 can be continued later in your terminal with `claude --resume`.
 
 ```
-Claude app (voice) ──HTTPS──> Tailscale Funnel / ngrok ──> voice-agent-bridge (127.0.0.1)
+Claude app (voice) ──HTTPS──> Tailscale Funnel / ngrok ──> drivemode (127.0.0.1)
                                                             └─> one Claude Code session per task, in your projects
 ```
 
@@ -31,12 +31,12 @@ You need a Claude plan with custom connectors (Free allows one). Everything else
 
 ```sh
 # macOS and Linux
-curl -fsSL https://raw.githubusercontent.com/<owner>/voice-agent-bridge/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/shrijayan/drivemode/main/install.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/<owner>/voice-agent-bridge/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/shrijayan/drivemode/main/install.ps1 | iex
 ```
 
 The installer adds [uv](https://docs.astral.sh/uv/) if needed, installs the bridge and starts the
@@ -54,14 +54,14 @@ guided setup:
 
 At the end the connector URL is on your clipboard and claude.ai's connector page is open.
 
-Already have uv? `uv tool install voice-agent-bridge && voice-agent-bridge setup`.
+Already have uv? `uv tool install git+https://github.com/shrijayan/drivemode && drivemode setup`.
 
 ## Connect the Claude app
 
 1. On claude.ai open **Settings > Connectors > Add custom connector**, paste the connector URL and
    click **Add**, then **Connect**.
 2. A page asks for a 6-digit code. It appears as a desktop notification (and in
-   `voice-agent-bridge logs`). Type it in. The app stays signed in from then on.
+   `drivemode logs`). Type it in. The app stays signed in from then on.
 3. In a chat, turn the connector on. On its settings page, set the tools to **Always allow** so voice
    mode does not stop for confirmations.
 
@@ -69,7 +69,7 @@ Connectors added on the web also appear in the mobile apps.
 
 ## Access modes
 
-Chosen during setup; change any time with `voice-agent-bridge mode <mode>`. New tasks use the new mode.
+Chosen during setup; change any time with `drivemode mode <mode>`. New tasks use the new mode.
 
 | Mode | What Claude Code may do |
 |---|---|
@@ -89,7 +89,7 @@ settings, MCP servers and skills, and named `voice: …`:
 ```sh
 claude agents                 # see every voice task next to your own sessions
 claude attach <id>            # jump into one live, in your terminal
-voice-agent-bridge sessions   # the attach and resume command for each task
+drivemode sessions   # the attach and resume command for each task
 ```
 
 After a task stops, `/resume` lists it like any other session. If you continue one in the terminal

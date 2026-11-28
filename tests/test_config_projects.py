@@ -3,7 +3,7 @@ import json
 import pytest
 from conftest import owner_only
 
-from voice_agent_bridge.config import (
+from drivemode.config import (
     AccessMode,
     ConfigError,
     config_from_dict,
@@ -12,8 +12,8 @@ from voice_agent_bridge.config import (
     save_config,
     set_access_mode,
 )
-from voice_agent_bridge.projects import resolve_place
-from voice_agent_bridge.tasks import TaskError
+from drivemode.projects import resolve_place
+from drivemode.tasks import TaskError
 
 URL = "https://laptop.tail1234.ts.net/mcp"
 
@@ -66,7 +66,7 @@ def test_bad_settings_are_refused(changes, message):
 
 
 def test_missing_or_broken_file(tmp_path):
-    with pytest.raises(ConfigError, match="voice-agent-bridge setup"):
+    with pytest.raises(ConfigError, match="drivemode setup"):
         load_config(tmp_path / "nope.json")
     (tmp_path / "bad.json").write_text("[1]")
     with pytest.raises(ConfigError, match="JSON object"):

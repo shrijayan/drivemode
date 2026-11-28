@@ -1,20 +1,20 @@
 # Agent instructions
 
-Voice Agent Bridge: an MCP server (package `voice_agent_bridge/`) that lets the Claude app's voice
+Drivemode: an MCP server (package `drivemode/`) that lets the Claude app's voice
 mode hand work to Claude Code on the owner's computer. Start with [README.md](README.md) and
 [docs/index.md](docs/index.md).
 
 ## Commands
 
-- Run: `uv run voice-agent-bridge run` (settings from `voice-agent-bridge setup`;
-  `VOICE_AGENT_BRIDGE_HOME` overrides the settings folder)
+- Run: `uv run drivemode run` (settings from `drivemode setup`;
+  `DRIVEMODE_HOME` overrides the settings folder)
 - Test: `uv run pytest`
 - Lint and format: `uv run ruff check . && uv run ruff format .`
 
 ## Invariants (tests cover them; do not weaken)
 
 - MCP tools never talk to Claude Code directly; they use `TaskManager` and the `Backend` /
-  `AgentSession` interfaces in `voice_agent_bridge/backends/base.py`. A new agent is a new backend.
+  `AgentSession` interfaces in `drivemode/backends/base.py`. A new agent is a new backend.
 - No tool call waits longer than `reply_within_seconds` (max 25): claude.ai cancelled calls at about
   29 s in practice. Work keeps running in a background task; a cancelled call never stops it.
 - A question that waits for a yes or no is repeated by `check_tasks` until it is answered. A task

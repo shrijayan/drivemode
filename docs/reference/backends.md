@@ -1,7 +1,7 @@
 # Backends
 > The interface every coding agent implements, and how the Claude Code backend fills it.
 
-Code: [voice_agent_bridge/backends/](../../voice_agent_bridge/backends/).
+Code: [drivemode/backends/](../../drivemode/backends/).
 
 ## Interface (`base.py`)
 
@@ -19,7 +19,7 @@ A new agent is a new module plus one branch in `create_backend()` (`backends/__i
 `agent: claude` with `claude` on PATH. Why: [decisions/0006-real-background-sessions.md](../decisions/0006-real-background-sessions.md).
 
 - **Start:** `claude --bg --name "voice: <request>" --permission-mode <mode> --settings <hooks> --disallowedTools AskUserQuestion,ExitPlanMode --append-system-prompt <voice instructions> [--model] [--resume <id> [--fork-session]] <request>`, in the task's folder. The 8-character ID is read from `backgrounded · <id>`; `started a copy as <id>` means the session was already running, and the voice reply says a copy was continued.
-- **Hooks:** `PreToolUse` (every tool) and `Stop`, both running `<python> -m voice_agent_bridge hook --home <settings folder>` ([voice_agent_bridge/hook.py](../../voice_agent_bridge/hook.py)). It posts the event to `http://127.0.0.1:<port>/hooks` with the secret from `hook.json` (new at every bridge start) and prints the answer. If the bridge is down, PreToolUse is denied with a spoken reason.
+- **Hooks:** `PreToolUse` (every tool) and `Stop`, both running `<python> -m drivemode hook --home <settings folder>` ([drivemode/hook.py](../../drivemode/hook.py)). It posts the event to `http://127.0.0.1:<port>/hooks` with the secret from `hook.json` (new at every bridge start) and prints the answer. If the bridge is down, PreToolUse is denied with a spoken reason.
 - **Decisions:** `full` allows everything (permission mode `bypassPermissions`); `ask` allows the free tools and asks by voice for the rest; `read-only` allows Read, Grep and Glob only. `ask` and `read-only` add `SECRET_FILE_RULES` as deny rules.
 - **Answer:** the Stop hook's `last_assistant_message`. Every 10 s `claude agents --json --all` is checked, so a session that fails without a Stop fails the turn (pointing to `claude logs <id>`).
 - **Follow-up:** `claude stop <id>`, then `claude --bg --resume <session id> <message>` without flags.

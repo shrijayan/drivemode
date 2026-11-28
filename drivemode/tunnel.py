@@ -136,7 +136,7 @@ def start_ngrok(domain: str, port: int) -> subprocess.Popen[bytes]:
 def _require_cli() -> str:
     cli = tailscale_cli()
     if cli is None:
-        raise ConfigError(f"Tailscale is not installed. Run `voice-agent-bridge setup` or see {DOWNLOAD_PAGE}")
+        raise ConfigError(f"Tailscale is not installed. Run `drivemode setup` or see {DOWNLOAD_PAGE}")
     return cli
 
 

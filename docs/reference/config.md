@@ -1,10 +1,10 @@
 # Settings
 > Every key in config.json, its default and its limits.
 
-Code: [voice_agent_bridge/config.py](../../voice_agent_bridge/config.py). `voice-agent-bridge setup`
+Code: [drivemode/config.py](../../drivemode/config.py). `drivemode setup`
 writes the file; it lives in the platform's config folder (macOS
-`~/Library/Application Support/voice-agent-bridge/`, Linux `~/.config/voice-agent-bridge/`, Windows
-`%LOCALAPPDATA%\voice-agent-bridge\`) or in `$VOICE_AGENT_BRIDGE_HOME`. The folder also holds
+`~/Library/Application Support/drivemode/`, Linux `~/.config/drivemode/`, Windows
+`%LOCALAPPDATA%\drivemode\`) or in `$DRIVEMODE_HOME`. The folder also holds
 `auth.json` and `tasks.json`; all three are written 0600. Unknown keys and invalid values stop the
 bridge with a message naming the key.
 

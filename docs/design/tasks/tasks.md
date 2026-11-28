@@ -1,7 +1,7 @@
 # Tasks
 > How agent work runs in the background so voice tool calls stay short, run in parallel and ask for approval.
 
-Code: [voice_agent_bridge/tasks.py](../../../voice_agent_bridge/tasks.py).
+Code: [drivemode/tasks.py](../../../drivemode/tasks.py).
 
 ## The 20-second rule
 
@@ -46,12 +46,12 @@ stateDiagram-v2
   no) the turn is interrupted and drained, and the session is kept for a follow-up.
 - **Idle sessions** are closed after `idle_close_minutes` to free memory. The conversation stays on
   disk; a later `reply_to_task` resumes it.
-- **Access mode** is read from the settings file for every new session, so `voice-agent-bridge mode`
+- **Access mode** is read from the settings file for every new session, so `drivemode mode`
   (and later the tray) applies without a restart. Running sessions keep their mode.
 
 ## Handing over to the terminal
 
 The manager writes `tasks.json` next to the settings (0600) on every change: task ID, project,
-state, request and agent session ID. `voice-agent-bridge sessions` prints a `claude --resume`
+state, request and agent session ID. `drivemode sessions` prints a `claude --resume`
 command per task. See [design/sessions/sessions.md](../sessions/sessions.md) for what happens when
 both sides use one session.

@@ -1,5 +1,5 @@
 [project]
-name = "voice-agent-bridge"
+name = "drivemode"
 version = "0.1.0"
 description = "Talk to the coding agents on your computer (Claude Code first) from voice assistants such as Claude and ChatGPT, over MCP."
 readme = "README.md"
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-voice-agent-bridge = "voice_agent_bridge.cli:main"
+drivemode = "drivemode.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]

@@ -5,7 +5,7 @@ import time
 import pytest
 from conftest import HOME, make_manager, owner_only
 
-from voice_agent_bridge.tasks import State, TaskError
+from drivemode.tasks import State, TaskError
 
 pytestmark = pytest.mark.anyio
 

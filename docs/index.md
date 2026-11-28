@@ -20,5 +20,5 @@ What the code does, module by module.
 
 - [reference/server.md](reference/server.md): the MCP tools the voice assistant calls.
 - [reference/config.md](reference/config.md): every setting in `config.json`.
-- [reference/cli.md](reference/cli.md): the `voice-agent-bridge` commands.
+- [reference/cli.md](reference/cli.md): the `drivemode` commands.
 - [reference/backends.md](reference/backends.md): the backend interface, the background-session backend (default) and the SDK backend.

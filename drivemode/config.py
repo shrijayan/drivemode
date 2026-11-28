@@ -14,8 +14,8 @@ from urllib.parse import urlsplit
 
 import platformdirs
 
-APP_NAME = "voice-agent-bridge"
-HOME_ENV = "VOICE_AGENT_BRIDGE_HOME"
+APP_NAME = "drivemode"
+HOME_ENV = "DRIVEMODE_HOME"
 CONFIG_FILE = "config.json"
 AUTH_FILE = "auth.json"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -126,7 +126,7 @@ def config_to_dict(config: Config) -> dict[str, Any]:
 
 def load_config(path: Path) -> Config:
     if not path.exists():
-        raise ConfigError(f"No settings at {path}. Run: voice-agent-bridge setup")
+        raise ConfigError(f"No settings at {path}. Run: drivemode setup")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:

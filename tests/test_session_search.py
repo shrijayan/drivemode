@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from voice_agent_bridge.backends import SessionInfo
-from voice_agent_bridge.session_search import Candidate, query_words, rank
+from drivemode.backends import SessionInfo
+from drivemode.session_search import Candidate, query_words, rank
 
 NOW = 1_800_000_000.0
 HOME = Path("/Users/me")

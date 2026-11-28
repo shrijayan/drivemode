@@ -4,8 +4,8 @@ import shlex
 
 import pytest
 
-from voice_agent_bridge import cli, onboarding
-from voice_agent_bridge.config import AccessMode, load_config
+from drivemode import cli, onboarding
+from drivemode.config import AccessMode, load_config
 
 
 def test_resume_command_quotes_hostile_folder_names():
@@ -16,7 +16,7 @@ def test_resume_command_quotes_hostile_folder_names():
 
 
 def test_setup_with_flags_writes_settings_and_mode_changes_them(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("VOICE_AGENT_BRIDGE_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("DRIVEMODE_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(onboarding, "ensure_claude_login", lambda: None)
     monkeypatch.setattr(onboarding, "finish", lambda url, interactive: print(url))
     args = ["setup", "--mode", "full", "--tunnel", "none", "--public-url", "https://box.example/mcp", "--no-service"]
@@ -29,7 +29,7 @@ def test_setup_with_flags_writes_settings_and_mode_changes_them(tmp_path, monkey
 
 
 def test_sessions_lists_resume_commands(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("VOICE_AGENT_BRIDGE_HOME", str(tmp_path))
+    monkeypatch.setenv("DRIVEMODE_HOME", str(tmp_path))
     rows = [
         {"id": 1, "place": "finance", "cwd": "/p/finance", "state": "done", "request": "status?", "session_id": "s1"},
         {"id": 2, "place": "home", "cwd": "/h", "state": "working", "request": "x", "session_id": None},
@@ -42,6 +42,6 @@ def test_sessions_lists_resume_commands(tmp_path, monkeypatch, capsys):
 
 
 def test_bad_settings_stop_with_a_clear_error(tmp_path, monkeypatch):
-    monkeypatch.setenv("VOICE_AGENT_BRIDGE_HOME", str(tmp_path))
-    with pytest.raises(SystemExit, match="voice-agent-bridge setup"):
+    monkeypatch.setenv("DRIVEMODE_HOME", str(tmp_path))
+    with pytest.raises(SystemExit, match="drivemode setup"):
         cli.main(["mode"])

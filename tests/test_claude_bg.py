@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from voice_agent_bridge.backends import AgentError
-from voice_agent_bridge.backends.claude_bg import BackgroundBackend, is_trusted, spoken_text
-from voice_agent_bridge.config import AccessMode
-from voice_agent_bridge.hook import HOOK_FILE, NOT_RUNNING, SECRET_HEADER, publish_hook_address, run_hook
+from drivemode.backends import AgentError
+from drivemode.backends.claude_bg import BackgroundBackend, is_trusted, spoken_text
+from drivemode.config import AccessMode
+from drivemode.hook import HOOK_FILE, NOT_RUNNING, SECRET_HEADER, publish_hook_address, run_hook
 
 pytestmark = pytest.mark.anyio
 
@@ -167,7 +167,7 @@ async def test_a_failed_launch_is_reported(tmp_path):
 
 
 async def test_a_session_that_dies_fails_the_turn(tmp_path, monkeypatch):
-    monkeypatch.setattr("voice_agent_bridge.backends.claude_bg.WATCH_INTERVAL_SECONDS", 0.05)
+    monkeypatch.setattr("drivemode.backends.claude_bg.WATCH_INTERVAL_SECONDS", 0.05)
     backend, _ = make(FakeClaude(state="failed"))
     session = await backend.open_session(cwd=tmp_path, mode=AccessMode.ASK, ask_permission=ask_yes)
     with pytest.raises(AgentError, match=f"claude logs {SID[:8]}"):

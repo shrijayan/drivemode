@@ -1,8 +1,8 @@
 # Sessions
 > How the bridge finds earlier agent sessions, continues them by resume or fork, and hands them to the terminal.
 
-Code: `find_sessions` and `start_task` in [voice_agent_bridge/server.py](../../../voice_agent_bridge/server.py),
-`read_sessions` in [voice_agent_bridge/backends/claude.py](../../../voice_agent_bridge/backends/claude.py).
+Code: `find_sessions` and `start_task` in [drivemode/server.py](../../../drivemode/server.py),
+`read_sessions` in [drivemode/backends/claude.py](../../../drivemode/backends/claude.py).
 
 ## Where Claude Code keeps sessions
 
@@ -19,7 +19,7 @@ active and its last words, which is often the question it is waiting on.
 
 With search words it looks **inside** the 150 most recent sessions of every folder: title, first
 request, folder, and every request, reply and tool input (commands, file paths) in the transcript
-([voice_agent_bridge/session_search.py](../../../voice_agent_bridge/session_search.py)). Filler words
+([drivemode/session_search.py](../../../drivemode/session_search.py)). Filler words
 are dropped; a session must contain at least half of the remaining words; more matching words rank
 first, then recency. A named project only ranks its folder higher, because work about a project often
 runs from another folder (a real miss: four PDF uploads for one project ran from the home folder). The

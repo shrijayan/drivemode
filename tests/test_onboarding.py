@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from voice_agent_bridge import onboarding, service, tunnel
-from voice_agent_bridge.config import HOME_ENV, ConfigError, Tunnel
-from voice_agent_bridge.onboarding import Prompter, choose_public_link, ensure_claude_login
+from drivemode import onboarding, service, tunnel
+from drivemode.config import HOME_ENV, ConfigError, Tunnel
+from drivemode.onboarding import Prompter, choose_public_link, ensure_claude_login
 
 HOST = "laptop.tail1234.ts.net"
 
@@ -160,7 +160,7 @@ def test_launchd_plist_runs_this_install_and_keeps_the_settings_folder(tmp_path)
     assert plist["Label"] == service.LABEL and plist["RunAtLoad"] is True
     assert plist["ProgramArguments"][1:] == [
         "-m",
-        "voice_agent_bridge",
+        "drivemode",
         "run",
         "--log-file",
         str(tmp_path / "bridge.log"),
