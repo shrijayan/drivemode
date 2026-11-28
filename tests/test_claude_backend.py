@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -188,6 +189,7 @@ async def test_a_command_too_long_to_hear_is_refused_without_asking():
     assert isinstance(denied, PermissionResultDeny) and "Split it" in denied.message
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX paths")
 def test_path_shortening_respects_path_boundaries():
     project = Path.home() / "a" / "proj"
     spoken = describe_request("Bash", {"command": f"cat {project}X/f /b{project}/g"}, ToolPermissionContext(), project)

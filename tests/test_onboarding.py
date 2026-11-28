@@ -3,6 +3,7 @@
 import argparse
 import io
 import json
+import os
 import plistlib
 import subprocess
 from pathlib import Path
@@ -168,6 +169,7 @@ def test_launchd_plist_runs_this_install_and_keeps_the_settings_folder(tmp_path)
     assert plist["EnvironmentVariables"][HOME_ENV] == str(tmp_path)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="systemd is Linux only")
 def test_systemd_unit_quotes_paths(tmp_path):
     folder = tmp_path / "with space"
     unit = service.systemd_unit(folder)
@@ -197,6 +199,7 @@ def test_service_is_unsupported_elsewhere(monkeypatch, tmp_path):
 
 def test_launchd_reload_waits_for_the_old_job_and_retries(monkeypatch, tmp_path):
     monkeypatch.setattr(service.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(service.os, "getuid", lambda: 501, raising=False)
     monkeypatch.setattr(service.Path, "home", lambda: tmp_path)
     calls, prints, boots = [], iter([0, 0, 1]), iter([5, 0])
 
@@ -212,6 +215,7 @@ def test_launchd_reload_waits_for_the_old_job_and_retries(monkeypatch, tmp_path)
 
 def test_launchd_reload_reports_a_lasting_failure(monkeypatch, tmp_path):
     monkeypatch.setattr(service.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(service.os, "getuid", lambda: 501, raising=False)
     monkeypatch.setattr(service.Path, "home", lambda: tmp_path)
 
     def run(command, **kwargs):

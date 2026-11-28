@@ -185,7 +185,7 @@ class TaskManager:
     async def close_idle_sessions(self) -> None:
         cutoff = self._clock() - self._idle_close
         for task in list(self._tasks.values()):
-            if task.state in {State.DONE, State.FAILED} and task.session is not None and task.last_active < cutoff:
+            if task.state in {State.DONE, State.FAILED} and task.session is not None and task.last_active <= cutoff:
                 log.info("Task %d idle; closing its session", task.id)
                 await self._drop_session(task)
                 self._save_state()

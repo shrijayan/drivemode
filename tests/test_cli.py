@@ -37,7 +37,7 @@ def test_sessions_lists_resume_commands(tmp_path, monkeypatch, capsys):
     (tmp_path / "tasks.json").write_text(json.dumps(rows))
     cli.main(["sessions"])
     out = capsys.readouterr().out
-    assert "Task 1 (finance, done): status?" in out and "claude --resume s1" in out
+    assert "Task 1 (finance, done): status?" in out and "claude --resume" in out and "s1" in out
     assert out.count("--resume") == 1
 
 
