@@ -24,7 +24,7 @@ from .auth import LOGIN_PATH, SCOPE, BuiltInAuth
 from .backends import Backend, SessionInfo
 from .config import Config
 from .hook import HOOK_PATH, SECRET_HEADER
-from .projects import normalize, resolve_place
+from .projects import resolve_place
 from .tasks import TaskError, TaskManager
 
 log = logging.getLogger(__name__)
@@ -238,22 +238,41 @@ def build_server(
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def find_sessions(
-        project: Annotated[str | None, Field(description="Only sessions in this project.")] = None,
-        search: Annotated[str | None, Field(description="Words to look for in the session title.")] = None,
+        search: Annotated[
+            str | None,
+            Field(description="Distinctive words about the work, e.g. 'upload four PDFs Hello Robbie'."),
+        ] = None,
+        project: Annotated[
+            str | None, Field(description="Project it was about; ranked first, but other folders are searched too.")
+        ] = None,
+        within_days: Annotated[
+            float | None, Field(ge=0, description="Only sessions active in the last N days (1 for 'yesterday').")
+        ] = None,
     ) -> str:
-        """List recent sessions on this computer, including ones started in a terminal or IDE.
+        """Find earlier sessions on this computer, from any folder, including ones started in a terminal.
 
-        For each: its ID, title, project, when it was last active and the last thing it said
-        (often a question waiting for the user). Use it for "what is the status of ...".
+        Searches inside each session's conversation (requests, replies, commands it ran), not just
+        titles. For each match: its ID, title, folder, when it was last active and the last thing it
+        said (often a question waiting for the user). Use it for "what happened with ..." or "what is
+        the status of ...". Without search words it lists the most recent sessions.
         """
-        try:
-            cwd = place_of(project)[1] if project else None
-        except TaskError as error:
-            raise ToolError(str(error)) from None
-        found = await backend.list_sessions(cwd, SESSIONS_SEARCHED if search else SESSIONS_LISTED)
-        if search:
-            words = [normalize(w) for w in search.split() if normalize(w)]
-            found = [s for s in found if all(w in normalize(s.title) for w in words)][:SESSIONS_LISTED]
+        near, query = None, (search or "").strip()
+        if project:
+            try:
+                near = place_of(project)[1]
+            except TaskError:
+                query = f"{query} {project}".strip()  # not a folder name: search for it instead
+        if query:
+            found = await backend.search_sessions(query, near, within_days, SESSIONS_LISTED)
+            if not found:
+                return (
+                    f"No session matched {query!r}. If it ran outside Claude Code, start_task can ask "
+                    "Claude Code to search the computer's files and logs."
+                )
+        else:
+            recent = await backend.list_sessions(near, SESSIONS_SEARCHED if within_days else SESSIONS_LISTED)
+            cutoff = clock() - within_days * 86400 if within_days is not None else None
+            found = [s for s in recent if cutoff is None or s.last_active >= cutoff][:SESSIONS_LISTED]
         return describe_sessions(found, clock())
 
     return server

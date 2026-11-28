@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
 import warnings
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,7 @@ from claude_agent_sdk import (
 )
 
 from ..config import AccessMode
+from ..session_search import Candidate, rank
 from .base import AgentError, AgentSession, AskPermission, SessionInfo
 
 log = logging.getLogger(__name__)
@@ -40,6 +43,9 @@ PATH_START = r"(?<![\w.~/\\-])"
 PATH_END = r"(?=$|[\s'\"`;|&)<>,:])"
 MAX_REPLY_CHARS = 600
 MAX_TITLE_CHARS = 60
+SEARCHED_SESSIONS = 150
+MAX_BLOCK_CHARS = 2000
+MAX_SEARCH_CHARS = 200_000
 STILL_RUNNING = "is running in the background"
 SESSION_TITLE_PREFIX = "voice: "
 READ_TOOLS = ["Read", "Grep", "Glob"]
@@ -265,6 +271,11 @@ class ClaudeBackend:
     async def list_sessions(self, cwd: Path | None, limit: int) -> list[SessionInfo]:
         return await asyncio.to_thread(read_sessions, cwd, limit)
 
+    async def search_sessions(
+        self, query: str, near: Path | None, within_days: float | None, limit: int
+    ) -> list[SessionInfo]:
+        return await asyncio.to_thread(search_sessions, query, near, within_days, limit)
+
     async def last_active(self, session_id: str, cwd: Path) -> float | None:
         info = await asyncio.to_thread(get_session_info, session_id, str(cwd))
         return info.last_modified / 1000 if info is not None else None
@@ -281,6 +292,66 @@ def read_sessions(cwd: Path | None, limit: int) -> list[SessionInfo]:
         )
         for info in list_sessions(directory=str(cwd) if cwd else None, limit=limit)
     ]
+
+
+_TEXT_CACHE: dict[tuple[str, int], str] = {}
+
+
+def transcript_text(session_id: str, cwd: str | None, last_modified: int) -> str:
+    """Searchable text of a session: requests, replies and tool inputs (commands, file paths).
+    Cached per version of the file, so repeated searches only read changed sessions."""
+    key = (session_id, last_modified)
+    if key in _TEXT_CACHE:
+        return _TEXT_CACHE[key]
+    parts: list[str] = []
+    size = 0
+    for message in get_session_messages(session_id, directory=cwd):
+        content = message.message.get("content") if isinstance(message.message, dict) else None
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content or []
+        for block in blocks if isinstance(blocks, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "text":
+                piece = str(block.get("text") or "")
+            elif block.get("type") == "tool_use":
+                piece = json.dumps(block.get("input") or {}, ensure_ascii=False)
+            else:
+                continue
+            piece = piece[:MAX_BLOCK_CHARS]
+            parts.append(piece)
+            size += len(piece)
+        if size > MAX_SEARCH_CHARS:
+            break
+    _TEXT_CACHE[key] = text = "\n".join(parts)
+    return text
+
+
+def search_candidates(limit: int) -> list[Candidate]:
+    candidates = []
+    for info in list_sessions(limit=limit):
+        session = SessionInfo(
+            id=info.session_id,
+            title=info.custom_title or info.summary or info.first_prompt or "untitled",
+            cwd=Path(info.cwd) if info.cwd else None,
+            last_active=info.last_modified / 1000,
+            last_reply="",
+        )
+        heading = f"{session.title}\n{info.first_prompt or ''}\n{info.cwd or ''}\n"
+        candidates.append(Candidate(session, heading + transcript_text(info.session_id, info.cwd, info.last_modified)))
+    return candidates
+
+
+def search_sessions(query: str, near: Path | None, within_days: float | None, limit: int) -> list[SessionInfo]:
+    found = rank(
+        search_candidates(SEARCHED_SESSIONS),
+        query,
+        near=near,
+        within_days=within_days,
+        demote_prefix=SESSION_TITLE_PREFIX,
+        now=time.time(),
+        limit=limit,
+    )
+    return [replace(s, last_reply=last_reply(s.id, str(s.cwd) if s.cwd else None)) for s in found]
 
 
 def last_reply(session_id: str, cwd: str | None) -> str:

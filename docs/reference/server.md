@@ -12,7 +12,7 @@ task, ambiguous project, empty request) come back as tool errors with a spoken e
 | `reply_to_task` | `task_id`, `message` | Same as `start_task`; continues the task's session. Refused while the task is busy. |
 | `approve_task` | `task_id`, `approve` (bool) | Same as `start_task`, after passing the yes or no to the agent. |
 | `stop_task` | `task_id` | `Stopped task N.` Closes the session. |
-| `find_sessions` | optional `project`, `search` | Up to 5 sessions: `Session <8-char id>: <title> (<folder>), active <when>. Last it said: …` |
+| `find_sessions` | optional `search`, `project`, `within_days` | Up to 5 sessions from any folder: `Session <8-char id>: <title> (<folder>), active <when>. Last it said: …`, or a hint to use `start_task` when nothing matches |
 
 Project names are matched against folders up to three levels below `project_roots`, ignoring case,
 spaces and punctuation ("finance platform" finds `finance-platform`); no project means `home_dir`.

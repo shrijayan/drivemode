@@ -13,11 +13,19 @@ you are in. Hence the hand-over command is `cd <project> && claude --resume <id>
 
 ## Finding sessions
 
-`find_sessions(project?, search?)` uses the SDK's `list_sessions()` (about 1.4 s across all
-projects) and reads the last text the agent wrote from each transcript (about 0.03 s each). It says,
-per session: short ID (first 8 characters), title, folder, how long ago it was active and its last
-words, which is often the question it is waiting on. This answers "what is the finance platform doing?"
-without starting an agent.
+`find_sessions(search?, project?, within_days?)` answers "what happened with ..." without starting
+an agent. It says, per session: short ID (first 8 characters), title, folder, how long ago it was
+active and its last words, which is often the question it is waiting on.
+
+With search words it looks **inside** the 150 most recent sessions of every folder: title, first
+request, folder, and every request, reply and tool input (commands, file paths) in the transcript
+([voice_agent_bridge/session_search.py](../../../voice_agent_bridge/session_search.py)). Filler words
+are dropped; a session must contain at least half of the remaining words; more matching words rank
+first, then recency. A named project only ranks its folder higher, because work about a project often
+runs from another folder (a real miss: four PDF uploads for one project ran from the home folder). The
+bridge's own `voice:` sessions rank lower, since they are often earlier searches for the same thing.
+Transcript text is cached per file version: about 3 s the first time on 150 sessions, under 1 s after.
+Without search words it lists the most recent sessions, of one project if named.
 
 ## Continuing a session
 

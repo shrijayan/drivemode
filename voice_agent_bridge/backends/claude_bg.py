@@ -129,6 +129,11 @@ class BackgroundBackend:
     async def list_sessions(self, cwd: Path | None, limit: int) -> list[SessionInfo]:
         return await self._fallback.list_sessions(cwd, limit)
 
+    async def search_sessions(
+        self, query: str, near: Path | None, within_days: float | None, limit: int
+    ) -> list[SessionInfo]:
+        return await self._fallback.search_sessions(query, near, within_days, limit)
+
     async def last_active(self, session_id: str, cwd: Path) -> float | None:
         return await self._fallback.last_active(session_id, cwd)
 

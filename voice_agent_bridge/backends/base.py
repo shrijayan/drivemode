@@ -63,6 +63,12 @@ class Backend(Protocol):
         """Most recent first; cwd None means every project."""
         ...
 
+    async def search_sessions(
+        self, query: str, near: Path | None, within_days: float | None, limit: int
+    ) -> list[SessionInfo]:
+        """Sessions from any folder whose conversation matches the spoken words; `near` ranks a project first."""
+        ...
+
     async def last_active(self, session_id: str, cwd: Path) -> float | None:
         """When the session's transcript last changed (seconds since the epoch), or None if unknown."""
         ...

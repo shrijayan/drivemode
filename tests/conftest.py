@@ -81,6 +81,14 @@ class FakeBackend:
     async def list_sessions(self, cwd, limit):
         return [s for s in self.listed if cwd is None or s.cwd == cwd][:limit]
 
+    async def search_sessions(self, query, near, within_days, limit):
+        import time
+
+        from voice_agent_bridge.session_search import Candidate, rank
+
+        candidates = [Candidate(s, f"{s.title}\n{s.last_reply}") for s in self.listed]
+        return rank(candidates, query, near=near, within_days=within_days, now=time.time(), limit=limit)
+
     async def last_active(self, session_id, cwd):
         return self.changed_at.get(session_id)
 
