@@ -193,3 +193,30 @@ def test_service_is_unsupported_elsewhere(monkeypatch, tmp_path):
     with pytest.raises(ConfigError, match="not supported"):
         service.install(tmp_path, run=lambda *a, **k: None)
     assert Path(tmp_path / "bridge.log").exists()
+
+
+def test_launchd_reload_waits_for_the_old_job_and_retries(monkeypatch, tmp_path):
+    monkeypatch.setattr(service.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(service.Path, "home", lambda: tmp_path)
+    calls, prints, boots = [], iter([0, 0, 1]), iter([5, 0])
+
+    def run(command, **kwargs):
+        calls.append(command[1])
+        code = {"print": lambda: next(prints), "bootstrap": lambda: next(boots)}.get(command[1], lambda: 0)()
+        return subprocess.CompletedProcess(command, code, stdout="", stderr="Bootstrap failed: 5")
+
+    service.install(tmp_path / "home", run=run, sleep=lambda s: None)
+    assert calls == ["bootout", "print", "print", "print", "bootstrap", "bootstrap"]
+    assert (tmp_path / "Library" / "LaunchAgents" / f"{service.LABEL}.plist").exists()
+
+
+def test_launchd_reload_reports_a_lasting_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(service.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(service.Path, "home", lambda: tmp_path)
+
+    def run(command, **kwargs):
+        code = 1 if command[1] in ("print", "bootstrap") else 0
+        return subprocess.CompletedProcess(command, code, stdout="", stderr="Bootstrap failed: 5")
+
+    with pytest.raises(ConfigError, match="launchctl failed"):
+        service.install(tmp_path / "home", run=run, sleep=lambda s: None)

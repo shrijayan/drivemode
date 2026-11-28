@@ -7,11 +7,15 @@ import platform
 import plistlib
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from .config import HOME_ENV, ConfigError
 
 LABEL = "dev.voice-agent-bridge"
+UNLOAD_POLLS = 20
+POLL_SECONDS = 0.5
+BOOTSTRAP_ATTEMPTS = 3
 LOG_FILE = "bridge.log"
 WINDOWS_TASK = "VoiceAgentBridge"
 
@@ -58,7 +62,7 @@ WantedBy=default.target
 """
 
 
-def install(folder: Path, run=subprocess.run) -> str:
+def install(folder: Path, run=subprocess.run, sleep=time.sleep) -> str:
     """Install and start the service; returns where its log goes."""
     log_file = folder / LOG_FILE
     folder.mkdir(parents=True, exist_ok=True)
@@ -68,9 +72,7 @@ def install(folder: Path, run=subprocess.run) -> str:
             path = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(launchd_plist(folder))
-            domain = f"gui/{os.getuid()}"
-            run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
-            _check(run(["launchctl", "bootstrap", domain, str(path)], capture_output=True, text=True), "launchctl")
+            _launchd_reload(path, run, sleep)
         case "Linux":
             path = Path.home() / ".config" / "systemd" / "user" / "voice-agent-bridge.service"
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -100,6 +102,24 @@ def uninstall(run=subprocess.run) -> None:
         case "Windows":
             run(["schtasks", "/End", "/TN", WINDOWS_TASK], capture_output=True)
             run(["schtasks", "/Delete", "/F", "/TN", WINDOWS_TASK], capture_output=True)
+
+
+def _launchd_reload(path: Path, run, sleep) -> None:
+    """bootout returns before the old job is gone; bootstrap meanwhile fails with error 5. Wait, then retry."""
+    domain = f"gui/{os.getuid()}"
+    target = f"{domain}/{LABEL}"
+    run(["launchctl", "bootout", target], capture_output=True)
+    for _ in range(UNLOAD_POLLS):
+        if run(["launchctl", "print", target], capture_output=True).returncode != 0:
+            break
+        sleep(POLL_SECONDS)
+    for attempt in range(BOOTSTRAP_ATTEMPTS):
+        done = run(["launchctl", "bootstrap", domain, str(path)], capture_output=True, text=True)
+        if done.returncode == 0:
+            return
+        if attempt < BOOTSTRAP_ATTEMPTS - 1:
+            sleep(POLL_SECONDS * 2)
+    _check(done, "launchctl")
 
 
 def _check(done: subprocess.CompletedProcess, name: str) -> None:
