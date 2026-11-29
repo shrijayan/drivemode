@@ -1,16 +1,16 @@
 # CLI
-> The drivemode commands, the installers and what each one changes.
+> The handsfree commands, the installers and what each one changes.
 
-Code: [drivemode/cli.py](../../drivemode/cli.py),
-[drivemode/onboarding.py](../../drivemode/onboarding.py),
-[drivemode/tunnel.py](../../drivemode/tunnel.py),
-[drivemode/service.py](../../drivemode/service.py).
+Code: [handsfree/cli.py](../../handsfree/cli.py),
+[handsfree/onboarding.py](../../handsfree/onboarding.py),
+[handsfree/tunnel.py](../../handsfree/tunnel.py),
+[handsfree/service.py](../../handsfree/service.py).
 
 ## Installers
 
 [install.sh](../../install.sh) (macOS, Linux) and [install.ps1](../../install.ps1) (Windows) install
-uv if missing, run `uv tool install drivemode` (override the source with
-`DRIVEMODE_PACKAGE`, for example a git URL or a local folder), then start `setup` reading
+uv if missing, run `uv tool install handsfree` (override the source with
+`HANDSFREE_PACKAGE`, for example a git URL or a local folder), then start `setup` reading
 from the terminal.
 
 ## Commands
@@ -21,7 +21,7 @@ from the terminal.
 | `run [--log-file]` | Starts the tunnel (`tailscale funnel --bg --https=443 http://127.0.0.1:<port>`, or an `ngrok http --url=<domain>` child process), then the server. Sign-in codes go to stderr and a desktop notification (macOS `osascript`, Linux `notify-send`). With `--log-file`, stderr and the log go to that file. |
 | `mode [value]` | Prints or sets `access_mode`. New tasks pick it up without a restart. |
 | `sessions` | Reads `tasks.json` and prints each task with a quoted `cd <folder> && claude --resume <id>`. |
-| `service install` / `uninstall` | macOS: `~/Library/LaunchAgents/dev.drivemode.plist` via `launchctl bootstrap`. Linux: `~/.config/systemd/user/drivemode.service`, enabled with `systemctl --user`. Windows: a Task Scheduler task `Drivemode` at logon. Each runs this install's Python with `-m drivemode run --log-file <settings folder>/bridge.log`, with the PATH from setup time. |
+| `service install` / `uninstall` | macOS: `~/Library/LaunchAgents/dev.handsfree.plist` via `launchctl bootstrap`. Linux: `~/.config/systemd/user/handsfree.service`, enabled with `systemctl --user`. Windows: a Task Scheduler task `Handsfree` at logon. Each runs this install's Python with `-m handsfree run --log-file <settings folder>/bridge.log`, with the PATH from setup time. |
 | `logs` | Prints the last 40 lines of `bridge.log`. |
 | `token` | Prints a new non-expiring access token once. |
 | `logout` | Deletes every registered app and token; a running bridge notices at once. |

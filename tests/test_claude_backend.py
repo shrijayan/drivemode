@@ -14,8 +14,8 @@ from claude_agent_sdk import (
     ToolPermissionContext,
 )
 
-from drivemode.backends import AgentError, claude
-from drivemode.backends.claude import (
+from handsfree.backends import AgentError, claude
+from handsfree.backends.claude import (
     READ_TOOLS,
     SCREEN_ONLY_TOOLS,
     SECRET_FILE_RULES,
@@ -23,7 +23,7 @@ from drivemode.backends.claude import (
     build_options,
     describe_request,
 )
-from drivemode.config import AccessMode
+from handsfree.config import AccessMode
 
 pytestmark = pytest.mark.anyio
 

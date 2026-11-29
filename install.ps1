@@ -1,9 +1,9 @@
-# Drivemode installer for Windows (PowerShell):
-#   irm https://raw.githubusercontent.com/shrijayan/drivemode/main/install.ps1 | iex
-# Installs uv (if missing) and drivemode, then starts the guided setup.
+# Handsfree installer for Windows (PowerShell):
+#   irm https://raw.githubusercontent.com/shrijayan/handsfree/main/install.ps1 | iex
+# Installs uv (if missing) and handsfree, then starts the guided setup.
 $ErrorActionPreference = "Stop"
 
-$Package = if ($env:DRIVEMODE_PACKAGE) { $env:DRIVEMODE_PACKAGE } else { "git+https://github.com/shrijayan/drivemode" }
+$Package = if ($env:HANDSFREE_PACKAGE) { $env:HANDSFREE_PACKAGE } else { "git+https://github.com/shrijayan/handsfree" }
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host "Installing uv, the Python tool installer (https://docs.astral.sh/uv/)..."
@@ -11,7 +11,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 
-Write-Host "Installing Drivemode..."
+Write-Host "Installing Handsfree..."
 uv tool install --force $Package
-$Bin = Join-Path (uv tool dir --bin) "drivemode.exe"
+$Bin = Join-Path (uv tool dir --bin) "handsfree.exe"
 & $Bin setup

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Drivemode installer for macOS and Linux:
-#   curl -fsSL https://raw.githubusercontent.com/shrijayan/drivemode/main/install.sh | sh
-# Installs uv (if missing) and drivemode, then starts the guided setup.
+# Handsfree installer for macOS and Linux:
+#   curl -fsSL https://raw.githubusercontent.com/shrijayan/handsfree/main/install.sh | sh
+# Installs uv (if missing) and handsfree, then starts the guided setup.
 set -eu
 
-PACKAGE="${DRIVEMODE_PACKAGE:-git+https://github.com/shrijayan/drivemode}"
+PACKAGE="${HANDSFREE_PACKAGE:-git+https://github.com/shrijayan/handsfree}"
 
 if ! command -v uv >/dev/null 2>&1; then
     echo "Installing uv, the Python tool installer (https://docs.astral.sh/uv/)..."
@@ -13,13 +13,13 @@ if ! command -v uv >/dev/null 2>&1; then
     export PATH
 fi
 
-echo "Installing Drivemode..."
+echo "Installing Handsfree..."
 uv tool install --force "$PACKAGE"
-BIN="$(uv tool dir --bin)/drivemode"
+BIN="$(uv tool dir --bin)/handsfree"
 
 # The script itself arrives on stdin, so the setup questions read from the terminal.
 if [ -r /dev/tty ]; then
     "$BIN" setup < /dev/tty
 else
-    echo "Installed. Run this to finish: drivemode setup"
+    echo "Installed. Run this to finish: handsfree setup"
 fi

@@ -82,7 +82,7 @@ def describe_sessions(sessions: list[SessionInfo], now: float) -> str:
 
 
 def hook_endpoint(secret: str, handle_hook: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]):
-    """Claude Code's hooks (through `drivemode hook`) report here. The public tunnel reaches this
+    """Claude Code's hooks (through `handsfree hook`) report here. The public tunnel reaches this
     path too, so the per-start secret is required."""
 
     async def endpoint(request: Request) -> Response:
@@ -131,7 +131,7 @@ def build_server(
             revocation_options=RevocationOptions(enabled=True),
         )
     server = MCPServer(
-        name="drivemode",
+        name="handsfree",
         instructions=INSTRUCTIONS.format(agent=backend.display_name),
         lifespan=lifespan,
         auth=auth,

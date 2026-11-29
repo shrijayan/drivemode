@@ -1,5 +1,5 @@
 # Overview
-> What Drivemode does, its scope, its dependencies and the roadmap.
+> What Handsfree does, its scope, its dependencies and the roadmap.
 
 ## What it does
 
@@ -13,7 +13,7 @@ Claude Code does the work with the owner's own setup.
 flowchart LR
     U((User, speaking)) --> A[Claude app voice mode]
     A -- MCP over HTTPS, bearer token --> T[Tailscale Funnel / ngrok]
-    T --> B[drivemode<br/>127.0.0.1]
+    T --> B[handsfree<br/>127.0.0.1]
     B -- sign-in page, tokens --> A
     B --> M[TaskManager]
     M --> S1[Claude Code session<br/>task 1, project A]
@@ -35,10 +35,10 @@ In scope now:
 Not in scope yet (roadmap, in order):
 
 1. Menu-bar / tray icon: on/off, access-mode dropdown, sign-in codes, live tasks with "Open in
-   terminal". (Start at login already exists: `drivemode service install`.)
+   terminal". (Start at login already exists: `handsfree service install`.)
 2. "Do you have your own domain?" in setup: a Cloudflare named tunnel on the user's domain, as an
    alternative to Tailscale.
-3. Publish to PyPI as `drivemode` (name is free), then switch the installers from the GitHub URL to `uv tool install drivemode`.
+3. Publish to PyPI as `handsfree` (name is free), then switch the installers from the GitHub URL to `uv tool install handsfree`.
 4. Hands-free for sessions started in the owner's own terminal: Claude Code hooks
    (`PermissionRequest`, `Notification`, `Stop`) that forward prompts to the bridge and wait for the
    spoken answer.

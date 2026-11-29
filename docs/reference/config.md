@@ -1,10 +1,10 @@
 # Settings
 > Every key in config.json, its default and its limits.
 
-Code: [drivemode/config.py](../../drivemode/config.py). `drivemode setup`
+Code: [handsfree/config.py](../../handsfree/config.py). `handsfree setup`
 writes the file; it lives in the platform's config folder (macOS
-`~/Library/Application Support/drivemode/`, Linux `~/.config/drivemode/`, Windows
-`%LOCALAPPDATA%\drivemode\`) or in `$DRIVEMODE_HOME`. The folder also holds
+`~/Library/Application Support/handsfree/`, Linux `~/.config/handsfree/`, Windows
+`%LOCALAPPDATA%\handsfree\`) or in `$HANDSFREE_HOME`. The folder also holds
 `auth.json` and `tasks.json`; all three are written 0600. Unknown keys and invalid values stop the
 bridge with a message naming the key.
 

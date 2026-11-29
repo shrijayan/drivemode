@@ -1,5 +1,5 @@
 [project]
-name = "drivemode"
+name = "handsfree"
 version = "0.1.0"
 description = "Talk to the coding agents on your computer (Claude Code first) from voice assistants such as Claude and ChatGPT, over MCP."
 readme = "README.md"
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-drivemode = "drivemode.cli:main"
+handsfree = "handsfree.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]

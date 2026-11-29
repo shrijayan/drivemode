@@ -3,7 +3,7 @@ import json
 import pytest
 from conftest import owner_only
 
-from drivemode.config import (
+from handsfree.config import (
     AccessMode,
     ConfigError,
     config_from_dict,
@@ -12,8 +12,8 @@ from drivemode.config import (
     save_config,
     set_access_mode,
 )
-from drivemode.projects import resolve_place
-from drivemode.tasks import TaskError
+from handsfree.projects import resolve_place
+from handsfree.tasks import TaskError
 
 URL = "https://laptop.tail1234.ts.net/mcp"
 
@@ -66,7 +66,7 @@ def test_bad_settings_are_refused(changes, message):
 
 
 def test_missing_or_broken_file(tmp_path):
-    with pytest.raises(ConfigError, match="drivemode setup"):
+    with pytest.raises(ConfigError, match="handsfree setup"):
         load_config(tmp_path / "nope.json")
     (tmp_path / "bad.json").write_text("[1]")
     with pytest.raises(ConfigError, match="JSON object"):

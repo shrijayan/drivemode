@@ -1,7 +1,7 @@
 # MCP tools
 > The six tools the voice assistant calls, their inputs and what they return.
 
-Code: [drivemode/server.py](../../drivemode/server.py). Every tool returns plain
+Code: [handsfree/server.py](../../handsfree/server.py). Every tool returns plain
 text meant to be spoken, and returns within `reply_within_seconds`. Errors the user can fix (unknown
 task, ambiguous project, empty request) come back as tool errors with a spoken explanation.
 
