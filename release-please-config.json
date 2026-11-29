@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "ac29f05be22f398f572f76b1c69b8ce142ef552a",
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "handsfri",
+      "include-component-in-tag": false,
+      "bump-minor-pre-major": true,
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        { "type": "json", "path": "npm/package.json", "jsonpath": "$.version" },
+        { "type": "toml", "path": "uv.lock", "jsonpath": "$.package[?(@.name==='handsfri')].version" }
+      ]
+    }
+  }
+}

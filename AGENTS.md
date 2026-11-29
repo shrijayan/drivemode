@@ -10,6 +10,8 @@ mode hand work to Claude Code on the owner's computer. Start with [README.md](RE
   `HANDSFRI_HOME` overrides the settings folder)
 - Test: `uv run pytest`
 - Lint and format: `uv run ruff check . && uv run ruff format .`
+- Commits: conventional commits (`feat:`, `fix:`, `docs:`, `chore:`); release-please derives the
+  version from them. Never edit versions or `CHANGELOG.md` by hand.
 
 ## Invariants (tests cover them; do not weaken)
 

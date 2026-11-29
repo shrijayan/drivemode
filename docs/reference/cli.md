@@ -15,8 +15,17 @@ from the terminal.
 
 The npm package in [npm/](../../npm) bundles both installers (copied in at `npm pack`). Its
 `handsfri` command runs the uv-installed `handsfri` with the same arguments, or the bundled
-installer when that is missing. The npm package and the Python package share one version: the release workflow
-refuses a tag that does not match both `pyproject.toml` and `npm/package.json`.
+installer when that is missing.
+
+## Releases
+
+[release-please](https://github.com/googleapis/release-please) reads the conventional commits on
+`main` and keeps one release pull request open. Merging it bumps the shared version in
+`pyproject.toml`, `uv.lock` and `npm/package.json`, updates `CHANGELOG.md`, tags `vX.Y.Z` and
+creates the GitHub release; [release.yml](../../.github/workflows/release.yml) then publishes the
+npm package (trusted publishing, no token) and attaches the Python build to the release. Before
+1.0, `feat:` bumps the minor version and `fix:` the patch. Settings live in
+`release-please-config.json` and `.release-please-manifest.json`.
 
 ## Commands
 
