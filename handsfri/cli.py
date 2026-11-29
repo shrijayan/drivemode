@@ -1,4 +1,4 @@
-"""handsfree: setup, run, mode, sessions, service, logs, token, logout."""
+"""handsfri: setup, run, mode, sessions, service, logs, token, logout."""
 
 from __future__ import annotations
 
@@ -35,14 +35,14 @@ from .server import HOST, build_app
 from .tasks import TaskManager
 from .tunnel import start_ngrok, start_tailscale_funnel
 
-log = logging.getLogger("handsfree")
+log = logging.getLogger("handsfri")
 
 TASKS_FILE = "tasks.json"
 LOG_LINES = 40
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="handsfree", description=__doc__)
+    parser = argparse.ArgumentParser(prog="handsfri", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
     setup = commands.add_parser("setup", help="guided setup: Claude Code, access mode, public link, start at login")
@@ -133,7 +133,7 @@ def run_bridge(folder: Path, log_file: str | None = None) -> None:
     ngrok = _start_tunnel(config)
     try:
         log.info("Connector URL for the Claude app: %s", config.public_url)
-        log.info("Access mode: %s. Change it any time with: handsfree mode", MODE_LABELS[config.access_mode])
+        log.info("Access mode: %s. Change it any time with: handsfri mode", MODE_LABELS[config.access_mode])
         uvicorn.run(app, host=HOST, port=config.port, access_log=True, timeout_graceful_shutdown=5, log_config=None)
     finally:
         if ngrok is not None:
@@ -158,10 +158,10 @@ def show_sign_in_code(client_name: str, code: str) -> None:
 def _notify(text: str) -> None:
     system = platform.system()
     if system == "Darwin":
-        script = ["-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "Handsfree"']
+        script = ["-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "Handsfri"']
         command = ["osascript", *script, "-e", "end run", text]
     elif system == "Linux" and shutil.which("notify-send"):
-        command = ["notify-send", "Handsfree", text]
+        command = ["notify-send", "Handsfri", text]
     else:
         return
     try:
@@ -202,7 +202,7 @@ def resume_command(cwd: str, session_id: str) -> str:
 def print_logs(folder: Path) -> None:
     path = folder / service.LOG_FILE
     if not path.exists():
-        print("No background log yet. Is the service installed? (handsfree service install)")
+        print("No background log yet. Is the service installed? (handsfri service install)")
         return
     with path.open(encoding="utf-8", errors="replace") as file:
         print("".join(deque(file, maxlen=LOG_LINES)), end="")
@@ -217,6 +217,6 @@ def print_token(folder: Path) -> None:
         allowed_redirect_hosts=config.allowed_redirect_hosts,
         show_code=lambda *_: None,
     )
-    print("Personal access token (shown once; `handsfree logout` revokes it):")
+    print("Personal access token (shown once; `handsfri logout` revokes it):")
     print(auth.create_personal_token())
     print(f"Use it as: Authorization: Bearer <token>  against {config.public_url}")

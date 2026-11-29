@@ -1,11 +1,12 @@
 [project]
-name = "handsfree"
+name = "handsfri"
 version = "0.1.0"
 description = "Talk to the coding agents on your computer (Claude Code first) from voice assistants such as Claude and ChatGPT, over MCP."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+keywords = ["claude-code", "mcp", "voice", "agents"]
 classifiers = [
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
@@ -20,8 +21,13 @@ dependencies = [
     "uvicorn>=0.54.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/shrijayan/handsfri"
+Issues = "https://github.com/shrijayan/handsfri/issues"
+Changelog = "https://github.com/shrijayan/handsfri/releases"
+
 [project.scripts]
-handsfree = "handsfree.cli:main"
+handsfri = "handsfri.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]

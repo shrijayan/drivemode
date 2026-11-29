@@ -12,17 +12,17 @@ from pathlib import Path
 
 from .config import HOME_ENV, ConfigError
 
-LABEL = "dev.handsfree"
+LABEL = "dev.handsfri"
 UNLOAD_POLLS = 20
 POLL_SECONDS = 0.5
 BOOTSTRAP_ATTEMPTS = 3
 LOG_FILE = "bridge.log"
-WINDOWS_TASK = "Handsfree"
+WINDOWS_TASK = "Handsfri"
 
 
 def run_command(folder: Path) -> list[str]:
     """The interpreter of this install, so the service runs exactly what setup ran."""
-    return [sys.executable, "-m", "handsfree", "run", "--log-file", str(folder / LOG_FILE)]
+    return [sys.executable, "-m", "handsfri", "run", "--log-file", str(folder / LOG_FILE)]
 
 
 def service_environment(folder: Path) -> dict[str, str]:
@@ -48,7 +48,7 @@ def systemd_unit(folder: Path) -> str:
     command = " ".join(_systemd_quote(part) for part in run_command(folder))
     env = "\n".join(f"Environment={_systemd_quote(f'{k}={v}')}" for k, v in service_environment(folder).items())
     return f"""[Unit]
-Description=Handsfree
+Description=Handsfri
 After=network-online.target
 
 [Service]
@@ -74,11 +74,11 @@ def install(folder: Path, run=subprocess.run, sleep=time.sleep) -> str:
             path.write_bytes(launchd_plist(folder))
             _launchd_reload(path, run, sleep)
         case "Linux":
-            path = Path.home() / ".config" / "systemd" / "user" / "handsfree.service"
+            path = Path.home() / ".config" / "systemd" / "user" / "handsfri.service"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(systemd_unit(folder), encoding="utf-8")
             _check(run(["systemctl", "--user", "daemon-reload"], capture_output=True, text=True), "systemctl")
-            command = ["systemctl", "--user", "enable", "--now", "handsfree.service"]
+            command = ["systemctl", "--user", "enable", "--now", "handsfri.service"]
             _check(run(command, capture_output=True, text=True), "systemctl")
         case "Windows":
             command_line = subprocess.list2cmdline(run_command(folder))
@@ -86,7 +86,7 @@ def install(folder: Path, run=subprocess.run, sleep=time.sleep) -> str:
             _check(run(create, capture_output=True, text=True), "schtasks")
             _check(run(["schtasks", "/Run", "/TN", WINDOWS_TASK], capture_output=True, text=True), "schtasks")
         case other:
-            raise ConfigError(f"Starting at login is not supported on {other}. Run `handsfree run` instead.")
+            raise ConfigError(f"Starting at login is not supported on {other}. Run `handsfri run` instead.")
     return str(log_file)
 
 
@@ -96,9 +96,9 @@ def uninstall(run=subprocess.run) -> None:
             run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
             (Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist").unlink(missing_ok=True)
         case "Linux":
-            command = ["systemctl", "--user", "disable", "--now", "handsfree.service"]
+            command = ["systemctl", "--user", "disable", "--now", "handsfri.service"]
             run(command, capture_output=True)
-            (Path.home() / ".config" / "systemd" / "user" / "handsfree.service").unlink(missing_ok=True)
+            (Path.home() / ".config" / "systemd" / "user" / "handsfri.service").unlink(missing_ok=True)
         case "Windows":
             run(["schtasks", "/End", "/TN", WINDOWS_TASK], capture_output=True)
             run(["schtasks", "/Delete", "/F", "/TN", WINDOWS_TASK], capture_output=True)

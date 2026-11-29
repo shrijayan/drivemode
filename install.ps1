@@ -1,9 +1,9 @@
-# Handsfree installer for Windows (PowerShell):
-#   irm https://raw.githubusercontent.com/shrijayan/handsfree/main/install.ps1 | iex
-# Installs uv (if missing) and handsfree, then starts the guided setup.
+# Handsfri installer for Windows (PowerShell):
+#   irm https://raw.githubusercontent.com/shrijayan/handsfri/main/install.ps1 | iex
+# Installs uv (if missing) and handsfri, then starts the guided setup.
 $ErrorActionPreference = "Stop"
 
-$Package = if ($env:HANDSFREE_PACKAGE) { $env:HANDSFREE_PACKAGE } else { "git+https://github.com/shrijayan/handsfree" }
+$Package = if ($env:HANDSFRI_PACKAGE) { $env:HANDSFRI_PACKAGE } else { "git+https://github.com/shrijayan/handsfri" }
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host "Installing uv, the Python tool installer (https://docs.astral.sh/uv/)..."
@@ -11,7 +11,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 
-Write-Host "Installing Handsfree..."
+Write-Host "Installing Handsfri..."
 uv tool install --force $Package
-$Bin = Join-Path (uv tool dir --bin) "handsfree.exe"
+$Bin = Join-Path (uv tool dir --bin) "handsfri.exe"
 & $Bin setup

@@ -14,8 +14,8 @@ from claude_agent_sdk import (
     ToolPermissionContext,
 )
 
-from handsfree.backends import AgentError, claude
-from handsfree.backends.claude import (
+from handsfri.backends import AgentError, claude
+from handsfri.backends.claude import (
     READ_TOOLS,
     SCREEN_ONLY_TOOLS,
     SECRET_FILE_RULES,
@@ -23,7 +23,7 @@ from handsfree.backends.claude import (
     build_options,
     describe_request,
 )
-from handsfree.config import AccessMode
+from handsfri.config import AccessMode
 
 pytestmark = pytest.mark.anyio
 

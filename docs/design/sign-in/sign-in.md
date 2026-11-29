@@ -1,7 +1,7 @@
 # Sign-in
 > The built-in OAuth server: how a voice app gets a token with a 6-digit code, and the threat model.
 
-Code: [handsfree/auth.py](../../../handsfree/auth.py). The MCP SDK provides the
+Code: [handsfri/auth.py](../../../handsfri/auth.py). The MCP SDK provides the
 OAuth endpoints (`/register`, `/authorize`, `/token`, `/revoke`, metadata); `BuiltInAuth` is the
 provider behind them plus the `/login` page.
 
@@ -49,6 +49,6 @@ sequenceDiagram
   everything the owner can do, including acting on prompt-injected instructions in files or web
   pages the agent reads.
 
-Tokens are bound to the public URL (`resource`). `handsfree logout` deletes every app and
-token. `handsfree token` creates a token that never expires, for clients that accept an
+Tokens are bound to the public URL (`resource`). `handsfri logout` deletes every app and
+token. `handsfri token` creates a token that never expires, for clients that accept an
 `Authorization` header; `logout` revokes it too.

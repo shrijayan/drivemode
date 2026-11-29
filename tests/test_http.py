@@ -16,10 +16,10 @@ from conftest import FakeBackend, make_manager, owner_only
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from handsfree.auth import MAX_FAILED_CODES, AuthStore, BuiltInAuth
-from handsfree.backends import SessionInfo
-from handsfree.config import config_from_dict
-from handsfree.server import build_app
+from handsfri.auth import MAX_FAILED_CODES, AuthStore, BuiltInAuth
+from handsfri.backends import SessionInfo
+from handsfri.config import config_from_dict
+from handsfri.server import build_app
 
 pytestmark = pytest.mark.anyio
 
@@ -196,10 +196,10 @@ async def test_logout_and_token_from_the_cli_reach_a_running_bridge(tmp_path):
     bridge = Bridge(tmp_path)
     async with serve(bridge.app) as base, httpx2.AsyncClient() as http:
         client_id, tokens = await full_sign_in(bridge, http, base)
-        cli_token = bridge.make_auth().create_personal_token()  # `handsfree token`, another process
+        cli_token = bridge.make_auth().create_personal_token()  # `handsfri token`, another process
         assert await bridge.auth.load_access_token(cli_token) is not None
 
-        AuthStore(bridge.store_path).sign_out_everyone()  # `handsfree logout`
+        AuthStore(bridge.store_path).sign_out_everyone()  # `handsfri logout`
         for token in (tokens["access_token"], cli_token):
             rejected = await http.post(
                 f"{base}/mcp", json=INITIALIZE, headers={**ACCEPT, "Authorization": f"Bearer {token}"}

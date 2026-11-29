@@ -1,20 +1,20 @@
 # Agent instructions
 
-Handsfree: an MCP server (package `handsfree/`) that lets the Claude app's voice
+Handsfri: an MCP server (package `handsfri/`) that lets the Claude app's voice
 mode hand work to Claude Code on the owner's computer. Start with [README.md](README.md) and
 [docs/index.md](docs/index.md).
 
 ## Commands
 
-- Run: `uv run handsfree run` (settings from `handsfree setup`;
-  `HANDSFREE_HOME` overrides the settings folder)
+- Run: `uv run handsfri run` (settings from `handsfri setup`;
+  `HANDSFRI_HOME` overrides the settings folder)
 - Test: `uv run pytest`
 - Lint and format: `uv run ruff check . && uv run ruff format .`
 
 ## Invariants (tests cover them; do not weaken)
 
 - MCP tools never talk to Claude Code directly; they use `TaskManager` and the `Backend` /
-  `AgentSession` interfaces in `handsfree/backends/base.py`. A new agent is a new backend.
+  `AgentSession` interfaces in `handsfri/backends/base.py`. A new agent is a new backend.
 - No tool call waits longer than `reply_within_seconds` (max 25): claude.ai cancelled calls at about
   29 s in practice. Work keeps running in a background task; a cancelled call never stops it.
 - A question that waits for a yes or no is repeated by `check_tasks` until it is answered. A task

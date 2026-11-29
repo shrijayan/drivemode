@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from handsfree.backends import AgentError, SessionInfo
-from handsfree.config import AccessMode
-from handsfree.tasks import TaskManager
+from handsfri.backends import AgentError, SessionInfo
+from handsfri.config import AccessMode
+from handsfri.tasks import TaskManager
 
 _ids = itertools.count(1)
 
@@ -84,7 +84,7 @@ class FakeBackend:
     async def search_sessions(self, query, near, within_days, limit):
         import time
 
-        from handsfree.session_search import Candidate, rank
+        from handsfri.session_search import Candidate, rank
 
         candidates = [Candidate(s, f"{s.title}\n{s.last_reply}") for s in self.listed]
         return rank(candidates, query, near=near, within_days=within_days, now=time.time(), limit=limit)

@@ -5,7 +5,7 @@ import time
 import pytest
 from conftest import HOME, make_manager, owner_only
 
-from handsfree.tasks import State, TaskError
+from handsfri.tasks import State, TaskError
 
 pytestmark = pytest.mark.anyio
 

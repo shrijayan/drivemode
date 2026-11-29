@@ -60,7 +60,7 @@ async def run_claude(args: list[str], cwd: Path) -> tuple[int, str]:
 def hook_command(folder: Path) -> str:
     """How Claude Code calls back into this install of the bridge (its settings folder named explicitly,
     since background sessions may not inherit the bridge's environment)."""
-    return f"{shlex.quote(sys.executable)} -m handsfree hook --home {shlex.quote(str(folder))}"
+    return f"{shlex.quote(sys.executable)} -m handsfri hook --home {shlex.quote(str(folder))}"
 
 
 def spoken_text(text: str) -> str:

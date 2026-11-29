@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from handsfree.backends import SessionInfo
-from handsfree.session_search import Candidate, query_words, rank
+from handsfri.backends import SessionInfo
+from handsfri.session_search import Candidate, query_words, rank
 
 NOW = 1_800_000_000.0
 HOME = Path("/Users/me")

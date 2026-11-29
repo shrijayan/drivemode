@@ -1,16 +1,16 @@
 # CLI
-> The handsfree commands, the installers and what each one changes.
+> The handsfri commands, the installers and what each one changes.
 
-Code: [handsfree/cli.py](../../handsfree/cli.py),
-[handsfree/onboarding.py](../../handsfree/onboarding.py),
-[handsfree/tunnel.py](../../handsfree/tunnel.py),
-[handsfree/service.py](../../handsfree/service.py).
+Code: [handsfri/cli.py](../../handsfri/cli.py),
+[handsfri/onboarding.py](../../handsfri/onboarding.py),
+[handsfri/tunnel.py](../../handsfri/tunnel.py),
+[handsfri/service.py](../../handsfri/service.py).
 
 ## Installers
 
 [install.sh](../../install.sh) (macOS, Linux) and [install.ps1](../../install.ps1) (Windows) install
-uv if missing, run `uv tool install handsfree` (override the source with
-`HANDSFREE_PACKAGE`, for example a git URL or a local folder), then start `setup` reading
+uv if missing, run `uv tool install handsfri` (override the source with
+`HANDSFRI_PACKAGE`, for example a git URL or a local folder), then start `setup` reading
 from the terminal.
 
 ## Commands
@@ -21,7 +21,7 @@ from the terminal.
 | `run [--log-file]` | Starts the tunnel (`tailscale funnel --bg --https=443 http://127.0.0.1:<port>`, or an `ngrok http --url=<domain>` child process), then the server. Sign-in codes go to stderr and a desktop notification (macOS `osascript`, Linux `notify-send`). With `--log-file`, stderr and the log go to that file. |
 | `mode [value]` | Prints or sets `access_mode`. New tasks pick it up without a restart. |
 | `sessions` | Reads `tasks.json` and prints each task with a quoted `cd <folder> && claude --resume <id>`. |
-| `service install` / `uninstall` | macOS: `~/Library/LaunchAgents/dev.handsfree.plist` via `launchctl bootstrap`. Linux: `~/.config/systemd/user/handsfree.service`, enabled with `systemctl --user`. Windows: a Task Scheduler task `Handsfree` at logon. Each runs this install's Python with `-m handsfree run --log-file <settings folder>/bridge.log`, with the PATH from setup time. |
+| `service install` / `uninstall` | macOS: `~/Library/LaunchAgents/dev.handsfri.plist` via `launchctl bootstrap`. Linux: `~/.config/systemd/user/handsfri.service`, enabled with `systemctl --user`. Windows: a Task Scheduler task `Handsfri` at logon. Each runs this install's Python with `-m handsfri run --log-file <settings folder>/bridge.log`, with the PATH from setup time. |
 | `logs` | Prints the last 40 lines of `bridge.log`. |
 | `token` | Prints a new non-expiring access token once. |
 | `logout` | Deletes every registered app and token; a running bridge notices at once. |

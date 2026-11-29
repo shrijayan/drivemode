@@ -1,8 +1,8 @@
 # Sessions
 > How the bridge finds earlier agent sessions, continues them by resume or fork, and hands them to the terminal.
 
-Code: `find_sessions` and `start_task` in [handsfree/server.py](../../../handsfree/server.py),
-`read_sessions` in [handsfree/backends/claude.py](../../../handsfree/backends/claude.py).
+Code: `find_sessions` and `start_task` in [handsfri/server.py](../../../handsfri/server.py),
+`read_sessions` in [handsfri/backends/claude.py](../../../handsfri/backends/claude.py).
 
 ## Where Claude Code keeps sessions
 
@@ -19,7 +19,7 @@ active and its last words, which is often the question it is waiting on.
 
 With search words it looks **inside** the 150 most recent sessions of every folder: title, first
 request, folder, and every request, reply and tool input (commands, file paths) in the transcript
-([handsfree/session_search.py](../../../handsfree/session_search.py)). Filler words
+([handsfri/session_search.py](../../../handsfri/session_search.py)). Filler words
 are dropped; a session must contain at least half of the remaining words; more matching words rank
 first, then recency. A named project only ranks its folder higher, because work about a project often
 runs from another folder (a real miss: four PDF uploads for one project ran from the home folder). The

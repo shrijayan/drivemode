@@ -1,10 +1,10 @@
 #!/bin/sh
-# Handsfree installer for macOS and Linux:
-#   curl -fsSL https://raw.githubusercontent.com/shrijayan/handsfree/main/install.sh | sh
-# Installs uv (if missing) and handsfree, then starts the guided setup.
+# Handsfri installer for macOS and Linux:
+#   curl -fsSL https://raw.githubusercontent.com/shrijayan/handsfri/main/install.sh | sh
+# Installs uv (if missing) and handsfri, then starts the guided setup.
 set -eu
 
-PACKAGE="${HANDSFREE_PACKAGE:-git+https://github.com/shrijayan/handsfree}"
+PACKAGE="${HANDSFRI_PACKAGE:-git+https://github.com/shrijayan/handsfri}"
 
 if ! command -v uv >/dev/null 2>&1; then
     echo "Installing uv, the Python tool installer (https://docs.astral.sh/uv/)..."
@@ -13,13 +13,13 @@ if ! command -v uv >/dev/null 2>&1; then
     export PATH
 fi
 
-echo "Installing Handsfree..."
+echo "Installing Handsfri..."
 uv tool install --force "$PACKAGE"
-BIN="$(uv tool dir --bin)/handsfree"
+BIN="$(uv tool dir --bin)/handsfri"
 
 # The script itself arrives on stdin, so the setup questions read from the terminal.
 if [ -r /dev/tty ]; then
     "$BIN" setup < /dev/tty
 else
-    echo "Installed. Run this to finish: handsfree setup"
+    echo "Installed. Run this to finish: handsfri setup"
 fi

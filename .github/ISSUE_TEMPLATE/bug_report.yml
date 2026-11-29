@@ -16,7 +16,7 @@ body:
     id: logs
     attributes:
       label: Log
-      description: Output of `handsfree logs`. Remove tokens and private paths first.
+      description: Output of `handsfri logs`. Remove tokens and private paths first.
       render: text
   - type: input
     id: version

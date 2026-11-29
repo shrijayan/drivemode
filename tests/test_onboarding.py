@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from handsfree import onboarding, service, tunnel
-from handsfree.config import HOME_ENV, ConfigError, Tunnel
-from handsfree.onboarding import Prompter, choose_public_link, ensure_claude_login
+from handsfri import onboarding, service, tunnel
+from handsfri.config import HOME_ENV, ConfigError, Tunnel
+from handsfri.onboarding import Prompter, choose_public_link, ensure_claude_login
 
 HOST = "laptop.tail1234.ts.net"
 
@@ -161,7 +161,7 @@ def test_launchd_plist_runs_this_install_and_keeps_the_settings_folder(tmp_path)
     assert plist["Label"] == service.LABEL and plist["RunAtLoad"] is True
     assert plist["ProgramArguments"][1:] == [
         "-m",
-        "handsfree",
+        "handsfri",
         "run",
         "--log-file",
         str(tmp_path / "bridge.log"),

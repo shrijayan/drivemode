@@ -340,7 +340,7 @@ def _short(text: str) -> str:
 def _login_form(request_id: str, client_name: str, *, wrong: bool = False) -> str:
     note = '<p class="err">That code was wrong. Try again.</p>' if wrong else ""
     return f"""<h1>Connect {html.escape(client_name)}?</h1>
-<p>Type the 6-digit code shown on your computer, where Handsfree is running.</p>
+<p>Type the 6-digit code shown on your computer, where Handsfri is running.</p>
 {note}<form method="post" action="{LOGIN_PATH}">
 <input type="hidden" name="request" value="{html.escape(request_id)}">
 <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus>
@@ -352,7 +352,7 @@ def _page(body: str, *, status: int = 200) -> HTMLResponse:
     if not body.startswith("<"):
         body = f"<p>{html.escape(body)}</p>"
     document = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Handsfree</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Handsfri</title>
 <style>body{{font:17px system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem;color:#222}}
 input{{font-size:1.6rem;letter-spacing:.3em;width:9ch;padding:.3rem}}button{{font-size:1.1rem;margin-left:.5rem;padding:.4rem 1rem}}
 .err{{color:#b00}}.small{{color:#666;font-size:.85rem}}</style></head><body>{body}</body></html>"""

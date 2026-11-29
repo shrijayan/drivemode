@@ -304,7 +304,7 @@ class TaskManager:
         self._changed = asyncio.Event()
 
     def _save_state(self) -> None:
-        """What `handsfree sessions` shows: each task and how to continue it in a terminal."""
+        """What `handsfri sessions` shows: each task and how to continue it in a terminal."""
         if self._state_file is None:
             return
         rows = [

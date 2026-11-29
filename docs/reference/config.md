@@ -1,10 +1,10 @@
 # Settings
 > Every key in config.json, its default and its limits.
 
-Code: [handsfree/config.py](../../handsfree/config.py). `handsfree setup`
+Code: [handsfri/config.py](../../handsfri/config.py). `handsfri setup`
 writes the file; it lives in the platform's config folder (macOS
-`~/Library/Application Support/handsfree/`, Linux `~/.config/handsfree/`, Windows
-`%LOCALAPPDATA%\handsfree\`) or in `$HANDSFREE_HOME`. The folder also holds
+`~/Library/Application Support/handsfri/`, Linux `~/.config/handsfri/`, Windows
+`%LOCALAPPDATA%\handsfri\`) or in `$HANDSFRI_HOME`. The folder also holds
 `auth.json` and `tasks.json`; all three are written 0600. Unknown keys and invalid values stop the
 bridge with a message naming the key.
 
