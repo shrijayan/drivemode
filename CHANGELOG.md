@@ -1,0 +1,24 @@
+# Changelog
+
+## [0.2.0](https://github.com/shrijayan/handsfri/compare/v0.1.0...v0.2.0) (2026-11-29)
+
+
+### Features
+
+* add a landing page published to GitHub Pages ([6fa81e7](https://github.com/shrijayan/handsfri/commit/6fa81e79316e0e45a613530d30e492009f38d47f))
+* automatic updates from GitHub releases, handsfri update and --version ([70bb3a2](https://github.com/shrijayan/handsfri/commit/70bb3a2ba1caa1f9c0460ec5fb6febfe73b39684))
+* setup asks Claude or ChatGPT, defaults to ask mode and keeps the saved port ([cd262a1](https://github.com/shrijayan/handsfri/commit/cd262a104e148bc97cfc57c6b932eefb6b55236f))
+* setup no longer asks for folders or before taking over Tailscale port 443 ([feb4448](https://github.com/shrijayan/handsfri/commit/feb4448e8126ace3c932a556a3c59c61b5ecac69))
+* setup opens claude.ai's Add custom connector with the URL filled in ([380efce](https://github.com/shrijayan/handsfri/commit/380efce8aaa978b63bccf999922316a1aa9c94d4))
+* setup starts Handsfri at login without asking (--no-service skips it) ([43d958d](https://github.com/shrijayan/handsfri/commit/43d958d98acc959b9d10f9be667d2c82115d39cb))
+
+
+### Bug Fixes
+
+* Claude Code sign-in check crashed during curl | sh setup on macOS ([c341f6c](https://github.com/shrijayan/handsfri/commit/c341f6cda2582e7657e114887d93eabb229ac731))
+* follow-ups go to the same session, also while the task is still working ([dca0f18](https://github.com/shrijayan/handsfri/commit/dca0f18fb6fe33eb84d099c722d19b674cb0b494))
+
+
+### Documentation
+
+* shorten the README to install, connect and safety ([0287664](https://github.com/shrijayan/handsfri/commit/02876646bd9e12f5ccad378f8710e1112429e6ce))
