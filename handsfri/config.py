@@ -56,6 +56,7 @@ class Config:
     max_running_tasks: int = 6
     idle_close_minutes: float = 30
     allowed_redirect_hosts: tuple[str, ...] = DEFAULT_REDIRECT_HOSTS
+    auto_update: bool = True  # install a release 24 hours after it is published, when no task is running
 
     @property
     def issuer_url(self) -> str:
@@ -102,6 +103,7 @@ def config_from_dict(data: Mapping[str, Any]) -> Config:
         allowed_redirect_hosts=tuple(
             _host(h) for h in _list(data, "allowed_redirect_hosts", list(defaults.allowed_redirect_hosts))
         ),
+        auto_update=_flag(data, "auto_update", defaults.auto_update),
     )
 
 
@@ -121,6 +123,7 @@ def config_to_dict(config: Config) -> dict[str, Any]:
         "max_running_tasks": config.max_running_tasks,
         "idle_close_minutes": config.idle_close_minutes,
         "allowed_redirect_hosts": list(config.allowed_redirect_hosts),
+        "auto_update": config.auto_update,
     }
 
 

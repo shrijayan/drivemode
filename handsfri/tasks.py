@@ -181,6 +181,9 @@ class TaskManager:
                 return task
         return None
 
+    def busy(self) -> bool:
+        return any(t.state in ACTIVE for t in self._tasks.values())
+
     async def close(self) -> None:
         if self._sweeper is not None:
             self._sweeper.cancel()

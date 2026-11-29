@@ -4,7 +4,20 @@
 # Installs uv (if missing) and handsfri, then starts the guided setup.
 set -eu
 
-PACKAGE="${HANDSFRI_PACKAGE:-git+https://github.com/shrijayan/handsfri}"
+REPO="https://github.com/shrijayan/handsfri"
+if [ -n "${HANDSFRI_PACKAGE:-}" ]; then
+    PACKAGE="$HANDSFRI_PACKAGE"
+else
+    # The latest release; before the first release GitHub lands on /releases and main is used.
+    LATEST="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")"
+    case "$LATEST" in
+        */releases/tag/*) PACKAGE="git+$REPO@${LATEST##*/tag/}" ;;
+        *)
+            echo "No release published yet; installing the latest code."
+            PACKAGE="git+$REPO"
+            ;;
+    esac
+fi
 
 if ! command -v uv >/dev/null 2>&1; then
     echo "Installing uv, the Python tool installer (https://docs.astral.sh/uv/)..."

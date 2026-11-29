@@ -10,12 +10,13 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 from collections import deque
 from pathlib import Path
 
 import uvicorn
 
-from . import service
+from . import service, updates
 from .auth import AuthStore, BuiltInAuth
 from .backends import create_backend
 from .config import (
@@ -43,6 +44,7 @@ LOG_LINES = 40
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="handsfri", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"handsfri {updates.current_version()}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     setup = commands.add_parser(
@@ -71,6 +73,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("logs", help="show the end of the background bridge's log")
     commands.add_parser("token", help="create a personal access token for MCP clients that accept a header")
     commands.add_parser("logout", help="sign out every connected app")
+    commands.add_parser("update", help="install the latest release now and restart the background bridge")
     hook = commands.add_parser("hook", help="(used by Claude Code) forward a hook event to the running bridge")
     hook.add_argument("--home", help="the bridge's settings folder")
 
@@ -99,6 +102,8 @@ def main(argv: list[str] | None = None) -> None:
                 print_logs(folder)
             case "token":
                 print_token(folder)
+            case "update":
+                update_now(folder)
             case "logout":
                 AuthStore(folder / AUTH_FILE).sign_out_everyone()
                 print("Signed out every connected app. Each must connect again.")
@@ -139,10 +144,70 @@ def run_bridge(folder: Path, log_file: str | None = None) -> None:
     try:
         log.info("Connector URL for the Claude app: %s", config.public_url)
         log.info("Access mode: %s. Change it any time with: handsfri mode", MODE_LABELS[config.access_mode])
-        uvicorn.run(app, host=HOST, port=config.port, access_log=True, timeout_graceful_shutdown=5, log_config=None)
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app, host=HOST, port=config.port, access_log=True, timeout_graceful_shutdown=5, log_config=None
+            )
+        )
+        restart = threading.Event()
+        updater = _auto_updater(config, log_file, manager, server, restart)
+        server.run()
+        if updater is not None:
+            updater.stop()
+        if restart.is_set():
+            raise SystemExit(updates.RESTART_EXIT_CODE)
     finally:
         if ngrok is not None:
             ngrok.terminate()
+
+
+def _auto_updater(config, log_file, manager, server, restart) -> updates.AutoUpdater | None:
+    """Only the background service of a `uv tool` install updates itself; a source checkout never does."""
+    if not config.auto_update or log_file is None:
+        return None
+    try:
+        uv = updates.uv_cli()
+        if not updates.installed_as_tool(uv):
+            log.info("Not a uv tool install; automatic updates are off")
+            return None
+    except (updates.UpdateError, OSError, subprocess.TimeoutExpired) as error:
+        log.warning("Automatic updates are off: %s", error)
+        return None
+
+    def stop_for_restart() -> None:
+        restart.set()
+        server.should_exit = True
+
+    updater = updates.AutoUpdater(manager.busy, stop_for_restart, _notify, uv)
+    updater.start()
+    log.info(
+        "Automatic updates are on (Handsfri %s; set auto_update false to turn them off)", updates.current_version()
+    )
+    return updater
+
+
+def update_now(folder: Path) -> None:
+    installed = updates.current_version()
+    try:
+        release = updates.latest_release()
+        if release is None:
+            print(f"No release is published yet; you have Handsfri {installed}.")
+            return
+        if not updates.is_newer(release, installed):
+            print(f"Handsfri {installed} is up to date.")
+            return
+        if platform.system() == "Windows":
+            source = f"git+https://github.com/{updates.REPO}@{release.tag}"
+            print(f"Handsfri {release.version} is available. Windows cannot replace a running program, so run:")
+            print(f"  handsfri service uninstall; uv tool install --force {source}; handsfri service install")
+            return
+        updates.install(release, updates.uv_cli())
+    except updates.UpdateError as error:
+        raise ConfigError(str(error)) from None
+    print(f"Updated Handsfri {installed} -> {release.version}.")
+    if service.is_installed():
+        service.install(folder)
+        print("Restarted the background bridge.")
 
 
 def _start_tunnel(config: Config) -> subprocess.Popen[bytes] | None:

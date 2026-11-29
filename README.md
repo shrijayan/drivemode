@@ -122,6 +122,11 @@ and go back to voice, the bridge picks up what you did there.
 | `sessions` | Lists the bridge's tasks with the `claude --resume` command for each. |
 | `token` | Creates a personal access token for MCP clients that accept a header (MCP Inspector, scripts). |
 | `logout` | Signs out every connected app. |
+| `update` | Installs the latest release now and restarts the bridge. |
+
+Updates install themselves: the background bridge installs a new release 24 hours after it is
+published, when no task is running (Windows shows a notification instead). Turn it off with
+`"auto_update": false` in the settings.
 
 ## Security in short
 

@@ -90,6 +90,17 @@ def install(folder: Path, run=subprocess.run, sleep=time.sleep) -> str:
     return str(log_file)
 
 
+def is_installed() -> bool:
+    match platform.system():
+        case "Darwin":
+            return (Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist").exists()
+        case "Linux":
+            return (Path.home() / ".config" / "systemd" / "user" / "handsfri.service").exists()
+        case _:
+            done = subprocess.run(["schtasks", "/Query", "/TN", WINDOWS_TASK], capture_output=True, check=False)
+            return done.returncode == 0
+
+
 def uninstall(run=subprocess.run) -> None:
     match platform.system():
         case "Darwin":

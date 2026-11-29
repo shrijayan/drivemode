@@ -39,6 +39,21 @@ npm package (trusted publishing, no token) and attaches the Python build to the 
 | `logs` | Prints the last 40 lines of `bridge.log`. |
 | `token` | Prints a new non-expiring access token once. |
 | `logout` | Deletes every registered app and token; a running bridge notices at once. |
+| `update` | Installs the latest GitHub release at once (no 24-hour wait) and restarts the background bridge. On Windows prints the commands instead. |
+| `--version` | Prints the installed version. |
+
+## Updates
+
+The installers install the latest GitHub release (`git+https://github.com/shrijayan/handsfri@vX.Y.Z`),
+or `main` before the first release. The background bridge of a `uv tool` install checks
+`api.github.com/repos/shrijayan/handsfri/releases/latest` 10 minutes after start and every 6 hours.
+A newer release is installed once it is 24 hours old (time to pull a bad one) and no task is
+working or waiting for a yes or no; otherwise it retries in 5 minutes. After `uv tool install` it
+checks `handsfri --version`, then exits with code 75 so launchd (`KeepAlive`) or systemd
+(`Restart=on-failure`) starts the new version. A failed check or install is logged and retried at
+the next check. Windows cannot replace a running program, so there the bridge only notifies once
+per release. A source checkout (`uv run`) never updates itself. Turn it off with
+`"auto_update": false`.
 
 ## Setup steps
 

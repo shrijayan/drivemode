@@ -22,6 +22,6 @@ body:
     id: version
     attributes:
       label: Versions
-      description: OS, version from `uv tool list`, `claude --version`, voice app.
+      description: OS, `handsfri --version`, `claude --version`, voice app.
     validations:
       required: true
