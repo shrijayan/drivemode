@@ -2,8 +2,11 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import FakeBackend, make_manager
 
 from handsfri import updates
+from handsfri.config import config_from_dict
+from handsfri.server import build_server
 from handsfri.updates import AutoUpdater, Release, UpdateError
 
 NOW = datetime(2026, 12, 1, 12, tzinfo=UTC)
@@ -108,4 +111,24 @@ def test_windows_is_told_once_instead_of_installing(monkeypatch):
 
 def test_release_settles_after_24_hours():
     release = Release("v1.0.0", "1.0.0", NOW - timedelta(hours=24))
-    assert updates.settled(release, NOW)
+    assert updates.settled(release, NOW, timedelta(hours=24))
+
+
+def test_update_notice_is_given_once_per_version_change(tmp_path):
+    state = tmp_path / "version.json"
+    assert updates.update_notice(state, "0.2.0") is None  # first start: nothing to announce
+    assert updates.update_notice(state, "0.2.0") is None
+    notice = updates.update_notice(state, "0.3.0")
+    assert notice.startswith("Handsfri was updated from 0.2.0 to 0.3.0.")
+    assert updates.update_notice(state, "0.3.0") is None
+
+
+@pytest.mark.anyio
+async def test_first_tool_result_after_an_update_carries_the_notice(tmp_path):
+    backend = FakeBackend()
+    config = config_from_dict({"public_url": "https://box.example/mcp", "home_dir": str(tmp_path)})
+    server = build_server(config, make_manager(backend), backend, notice="Handsfri was updated.")
+    first = await server.call_tool("check_tasks", {})
+    second = await server.call_tool("check_tasks", {})
+    assert "Handsfri was updated." in str(first)
+    assert "Handsfri was updated." not in str(second)

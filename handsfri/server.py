@@ -113,8 +113,15 @@ def build_server(
     *,
     auth_provider: BuiltInAuth | None = None,
     hook_secret: str | None = None,
+    notice: str | None = None,
     clock=time.time,
 ) -> MCPServer:
+    pending = [notice] if notice else []
+
+    def note(result: str) -> str:
+        """The first tool result after an update also carries the update notice."""
+        return f"{pending.pop()}\n{result}" if pending else result
+
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
         try:
@@ -183,7 +190,7 @@ def build_server(
         try:
             if session is None:
                 place, cwd = place_of(project)
-                return await manager.start(text, place, cwd)
+                return note(await manager.start(text, place, cwd))
             info = await find_session(session)
             if info.cwd is None or not info.cwd.is_dir():
                 raise ToolError("That session's folder no longer exists.")
@@ -195,7 +202,7 @@ def build_server(
                 )
             else:
                 intro = f"Continuing your earlier session '{info.title}'."
-            return await manager.start(text, info.cwd.name, info.cwd, resume=info.id, fork=live, intro=intro)
+            return note(await manager.start(text, info.cwd.name, info.cwd, resume=info.id, fork=live, intro=intro))
         except TaskError as error:
             raise ToolError(str(error)) from None
 
@@ -208,7 +215,7 @@ def build_server(
         Waits up to about 20 seconds for news when nothing has changed yet.
         """
         try:
-            return await manager.check(task_id)
+            return note(await manager.check(task_id))
         except TaskError as error:
             raise ToolError(str(error)) from None
 
@@ -223,7 +230,7 @@ def build_server(
         after it is done. For a yes or no to the task's question, use approve_task.
         """
         try:
-            return await manager.reply(task_id, validate_text(message, "message"))
+            return note(await manager.reply(task_id, validate_text(message, "message")))
         except TaskError as error:
             raise ToolError(str(error)) from None
 
@@ -234,7 +241,7 @@ def build_server(
     ) -> str:
         """Give the user's yes or no to a task that asked for permission."""
         try:
-            return await manager.approve(task_id, approve)
+            return note(await manager.approve(task_id, approve))
         except TaskError as error:
             raise ToolError(str(error)) from None
 
@@ -242,7 +249,7 @@ def build_server(
     async def stop_task(task_id: Annotated[int, Field(ge=1)]) -> str:
         """Stop a task and close its session."""
         try:
-            return await manager.stop(task_id)
+            return note(await manager.stop(task_id))
         except TaskError as error:
             raise ToolError(str(error)) from None
 
@@ -275,7 +282,7 @@ def build_server(
         if query:
             found = await backend.search_sessions(query, near, within_days, SESSIONS_LISTED)
             if not found:
-                return (
+                return note(
                     f"No session matched {query!r}. If it ran outside Claude Code, start_task can ask "
                     "Claude Code to search the computer's files and logs."
                 )
@@ -283,7 +290,7 @@ def build_server(
             recent = await backend.list_sessions(near, SESSIONS_SEARCHED if within_days else SESSIONS_LISTED)
             cutoff = clock() - within_days * 86400 if within_days is not None else None
             found = [s for s in recent if cutoff is None or s.last_active >= cutoff][:SESSIONS_LISTED]
-        return describe_sessions(found, clock())
+        return note(describe_sessions(found, clock()))
 
     return server
 
@@ -294,11 +301,12 @@ def build_app(
     backend: Backend,
     auth_provider: BuiltInAuth,
     hook_secret: str | None = None,
+    notice: str | None = None,
 ) -> ASGIApp:
     host = config.public_host
     security = TransportSecuritySettings(
         allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", host, f"{host}:443"],
         allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*", f"https://{host}"],
     )
-    server = build_server(config, manager, backend, auth_provider=auth_provider, hook_secret=hook_secret)
+    server = build_server(config, manager, backend, auth_provider=auth_provider, hook_secret=hook_secret, notice=notice)
     return server.streamable_http_app(streamable_http_path=config.mcp_path, host=HOST, transport_security=security)

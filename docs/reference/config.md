@@ -24,7 +24,8 @@ bridge with a message naming the key.
 | `max_running_tasks` | `6` | Tasks working at once (1–50). |
 | `idle_close_minutes` | `30` | Close an idle task's process; it is resumed when needed. |
 | `allowed_redirect_hosts` | `["claude.ai", "chatgpt.com", "localhost", "127.0.0.1"]` | Where sign-in may send a code. |
-| `auto_update` | `true` | The background bridge installs a new release 24 hours after it is published, when no task is running, then restarts. Windows only notifies. |
+| `auto_update` | `true` | The background bridge installs a new release once it is `update_delay_hours` old and no task is running, then restarts. Windows only notifies. |
+| `update_delay_hours` | `24` | How old a release must be before it is installed by itself (0–720). `handsfri update` does not wait. |
 
 ## Access modes
 

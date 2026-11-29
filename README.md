@@ -28,7 +28,8 @@ irm https://raw.githubusercontent.com/shrijayan/handsfri/main/install.ps1 | iex
 Or, with Node.js: `npx handsfri`. Setup asks a few questions, then opens claude.ai with the
 connector already filled in. You need a Claude plan with custom connectors (Free allows one).
 
-Handsfri updates itself in the background; `handsfri update` installs the latest release now.
+Handsfri updates itself in the background; `handsfri update` installs the latest release now. Run
+`handsfri` on its own for a settings menu (status, access mode, connect an app, updates, log).
 
 ## Connect the Claude app
 

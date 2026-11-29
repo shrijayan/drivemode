@@ -37,6 +37,7 @@ step. [pages.yml](../../.github/workflows/pages.yml) publishes `site/` to GitHub
 
 | Command | Effect |
 |---|---|
+| (none) | Settings menu: status, access mode, connect Claude or ChatGPT, start at login, automatic updates, update now, log, sign out. Each change is written to `config.json`; turning automatic updates on or off restarts the service. Starts setup when there is no `config.json`; prints help when stdin is not a terminal. |
 | `setup [--mode] [--tunnel] [--public-url] [--home] [--projects …] [--model] [--port] [--yes] [--no-service]` | The five guided steps below; writes `config.json`. |
 | `run [--log-file]` | Starts the tunnel (`tailscale funnel --bg --https=443 http://127.0.0.1:<port>`, or an `ngrok http --url=<domain>` child process), then the server. Sign-in codes go to stderr and a desktop notification (macOS `osascript`, Linux `notify-send`). With `--log-file`, stderr and the log go to that file. |
 | `mode [value]` | Prints or sets `access_mode`. New tasks pick it up without a restart. |
@@ -53,12 +54,14 @@ step. [pages.yml](../../.github/workflows/pages.yml) publishes `site/` to GitHub
 The installers install the latest GitHub release (`git+https://github.com/shrijayan/handsfri@vX.Y.Z`),
 or `main` before the first release. The background bridge of a `uv tool` install checks
 `api.github.com/repos/shrijayan/handsfri/releases/latest` 10 minutes after start and every 6 hours.
-A newer release is installed once it is 24 hours old (time to pull a bad one) and no task is
+A newer release is installed once it is `update_delay_hours` old (default 24: time to pull a bad one) and no task is
 working or waiting for a yes or no; otherwise it retries in 5 minutes. After `uv tool install` it
 checks `handsfri --version`, then exits with code 75 so launchd (`KeepAlive`) or systemd
 (`Restart=on-failure`) starts the new version. A failed check or install is logged and retried at
 the next check. Windows cannot replace a running program, so there the bridge only notifies once
-per release. A source checkout (`uv run`) never updates itself. Turn it off with
+per release. A source checkout (`uv run`) never updates itself. After a version change the first tool
+result the voice app gets starts with "Handsfri was updated from X to Y" (the last running version is
+kept in `version.json`). Turn it off with
 `"auto_update": false`.
 
 ## Setup steps

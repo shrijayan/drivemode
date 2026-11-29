@@ -56,7 +56,8 @@ class Config:
     max_running_tasks: int = 6
     idle_close_minutes: float = 30
     allowed_redirect_hosts: tuple[str, ...] = DEFAULT_REDIRECT_HOSTS
-    auto_update: bool = True  # install a release 24 hours after it is published, when no task is running
+    auto_update: bool = True  # install a new release once it is update_delay_hours old and no task is running
+    update_delay_hours: float = 24
 
     @property
     def issuer_url(self) -> str:
@@ -104,6 +105,7 @@ def config_from_dict(data: Mapping[str, Any]) -> Config:
             _host(h) for h in _list(data, "allowed_redirect_hosts", list(defaults.allowed_redirect_hosts))
         ),
         auto_update=_flag(data, "auto_update", defaults.auto_update),
+        update_delay_hours=_number(data, "update_delay_hours", defaults.update_delay_hours, 0, 720),
     )
 
 
@@ -124,6 +126,7 @@ def config_to_dict(config: Config) -> dict[str, Any]:
         "idle_close_minutes": config.idle_close_minutes,
         "allowed_redirect_hosts": list(config.allowed_redirect_hosts),
         "auto_update": config.auto_update,
+        "update_delay_hours": config.update_delay_hours,
     }
 
 

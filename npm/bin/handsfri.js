@@ -3,15 +3,26 @@
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 const IS_WINDOWS = process.platform === "win32";
 const EXE = IS_WINDOWS ? "handsfri.exe" : "handsfri";
 const PACKAGE_DIR = path.join(__dirname, "..");
 
+// uv's installer puts uv here but cannot add it to the PATH of a shell that is already open.
+function uvCandidates(env = process.env, home = os.homedir()) {
+  const uv = IS_WINDOWS ? "uv.exe" : "uv";
+  const dirs = [env.UV_INSTALL_DIR, env.XDG_BIN_HOME, path.join(home, ".local", "bin")].filter(Boolean);
+  return ["uv", ...dirs.map((dir) => path.join(dir, uv))];
+}
+
 function uvBinDir() {
-  const result = spawnSync("uv", ["tool", "dir", "--bin"], { encoding: "utf8" });
-  return result.status === 0 ? result.stdout.trim() : null;
+  for (const uv of uvCandidates()) {
+    const result = spawnSync(uv, ["tool", "dir", "--bin"], { encoding: "utf8" });
+    if (result.status === 0) return result.stdout.trim();
+  }
+  return null;
 }
 
 function installedBin(binDir) {
@@ -42,9 +53,16 @@ function main(argv) {
   if (bin) return run(bin, argv);
   console.error("handsfri is not installed yet; running the installer.");
   const [command, args] = installerCommand();
-  return run(command, args);
+  const code = run(command, args);
+  if (code !== 0 || argv.length === 0) return code;
+  const installed = installedBin(uvBinDir());
+  if (!installed) {
+    console.error("handsfri: the installer finished but handsfri was not found; open a new terminal and retry.");
+    return 1;
+  }
+  return run(installed, argv);
 }
 
-module.exports = { installedBin, installerCommand };
+module.exports = { installedBin, installerCommand, uvCandidates };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

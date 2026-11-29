@@ -254,7 +254,7 @@ def test_add_connector_link_prefills_name_and_encoded_url():
     link = onboarding.add_connector_link("https://box.example/mcp")
     assert link == (
         "https://claude.ai/customize/connectors?modal=add-custom-connector"
-        "&connectorName=Handsfri&connectorUrl=https%3A%2F%2Fbox.example%2Fmcp"
+        "&connectorName=Claude+Code+MCP&connectorUrl=https%3A%2F%2Fbox.example%2Fmcp"
     )
 
 

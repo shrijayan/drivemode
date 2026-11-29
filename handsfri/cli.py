@@ -1,4 +1,5 @@
-"""handsfri: setup, run, mode, sessions, service, logs, token, logout."""
+"""handsfri: with no command, a settings menu. Commands: setup, run, mode, sessions, service, logs,
+token, logout, update."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import threading
 from collections import deque
+from datetime import timedelta
 from pathlib import Path
 
 import uvicorn
@@ -31,6 +33,7 @@ from .config import (
     set_access_mode,
 )
 from .hook import publish_hook_address, run_hook
+from .menu import run_menu
 from .onboarding import MODE_LABELS, run_setup
 from .server import HOST, build_app
 from .tasks import TaskManager
@@ -39,13 +42,14 @@ from .tunnel import start_ngrok, start_tailscale_funnel
 log = logging.getLogger("handsfri")
 
 TASKS_FILE = "tasks.json"
+VERSION_FILE = "version.json"
 LOG_LINES = 40
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="handsfri", description=__doc__)
     parser.add_argument("--version", action="version", version=f"handsfri {updates.current_version()}")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
 
     setup = commands.add_parser(
         "setup", help="guided setup: Claude Code, public link, start at login, connect your voice app"
@@ -83,6 +87,14 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(run_hook(Path(args.home) if args.home else folder))
     try:
         match args.command:
+            case None:
+                if not (folder / CONFIG_FILE).exists():
+                    print("Handsfri is not set up yet; starting setup.")
+                    run_setup(parser.parse_args(["setup"]), folder)
+                elif sys.stdin.isatty():
+                    run_menu(folder, update_now=update_now, print_logs=print_logs)
+                else:
+                    parser.print_help()
             case "setup":
                 run_setup(args, folder)
             case "run":
@@ -139,7 +151,11 @@ def run_bridge(folder: Path, log_file: str | None = None) -> None:
         allowed_redirect_hosts=config.allowed_redirect_hosts,
         show_code=show_sign_in_code,
     )
-    app = build_app(config, manager, backend, auth, hook_secret=publish_hook_address(folder, config.port))
+    notice = updates.update_notice(folder / VERSION_FILE, updates.current_version())
+    if notice:
+        log.info(notice.split(". ")[0])
+    hook_secret = publish_hook_address(folder, config.port)
+    app = build_app(config, manager, backend, auth, hook_secret=hook_secret, notice=notice)
     ngrok = _start_tunnel(config)
     try:
         log.info("Connector URL for the Claude app: %s", config.public_url)
@@ -178,10 +194,13 @@ def _auto_updater(config, log_file, manager, server, restart) -> updates.AutoUpd
         restart.set()
         server.should_exit = True
 
-    updater = updates.AutoUpdater(manager.busy, stop_for_restart, _notify, uv)
+    delay = timedelta(hours=config.update_delay_hours)
+    updater = updates.AutoUpdater(manager.busy, stop_for_restart, _notify, uv, delay=delay)
     updater.start()
     log.info(
-        "Automatic updates are on (Handsfri %s; set auto_update false to turn them off)", updates.current_version()
+        "Automatic updates are on (Handsfri %s, releases installed %.0f hours after publishing)",
+        updates.current_version(),
+        config.update_delay_hours,
     )
     return updater
 

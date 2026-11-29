@@ -26,7 +26,7 @@ from .tunnel import (
     tailscale_status,
 )
 
-CONNECTOR_NAME = "Handsfri"
+CONNECTOR_NAME = "Claude Code MCP"
 
 
 def add_connector_link(public_url: str) -> str:

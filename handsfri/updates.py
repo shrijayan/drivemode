@@ -19,7 +19,6 @@ from pathlib import Path
 
 REPO = "shrijayan/handsfri"
 LATEST_RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/latest"
-SETTLE_TIME = timedelta(hours=24)  # a release must be this old before the bridge installs it by itself
 CHECK_EVERY_SECONDS = 6 * 3600
 FIRST_CHECK_SECONDS = 600
 BUSY_RETRY_SECONDS = 300
@@ -79,8 +78,8 @@ def is_newer(release: Release, installed: str) -> bool:
     return parse_version(release.version) > parse_version(installed)
 
 
-def settled(release: Release, now: datetime) -> bool:
-    return now - release.published_at >= SETTLE_TIME
+def settled(release: Release, now: datetime, delay: timedelta) -> bool:
+    return now - release.published_at >= delay
 
 
 def uv_cli() -> str:
@@ -121,12 +120,13 @@ class AutoUpdater:
         notify: Callable[[str], None],
         uv: str,
         *,
+        delay: timedelta = timedelta(hours=24),
         fetch: Callable[[str], dict | None] = fetch_json,
         run=subprocess.run,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         installed: Callable[[], str] = current_version,
     ) -> None:
-        self._busy, self._restart, self._notify, self._uv = busy, restart, notify, uv
+        self._busy, self._restart, self._notify, self._uv, self._delay = busy, restart, notify, uv, delay
         self._fetch, self._run, self._now, self._installed = fetch, run, now, installed
         self._stop = threading.Event()
         self._told: str | None = None
@@ -149,8 +149,8 @@ class AutoUpdater:
             installed = self._installed()
             if release is None or not is_newer(release, installed):
                 return CHECK_EVERY_SECONDS
-            if not settled(release, self._now()):
-                log.info("Handsfri %s is out; installing it once it is 24 hours old", release.version)
+            if not settled(release, self._now(), self._delay):
+                log.info("Handsfri %s is out; installing it once it is %s old", release.version, self._delay)
                 return CHECK_EVERY_SECONDS
             if platform.system() == "Windows":
                 if self._told != release.version:
@@ -168,3 +168,16 @@ class AutoUpdater:
         self._stop.set()
         self._restart()
         return CHECK_EVERY_SECONDS
+
+
+def update_notice(state_file: Path, installed: str) -> str | None:
+    """Remember the version that runs; say once that it changed since the last start."""
+    try:
+        previous = json.loads(state_file.read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError):
+        previous = None
+    if previous != installed:
+        state_file.write_text(json.dumps({"version": installed}), encoding="utf-8")
+    if previous is None or previous == installed:
+        return None
+    return f"Handsfri was updated from {previous} to {installed}. Tell the user in one short sentence."
