@@ -244,6 +244,8 @@ async def test_only_allowed_redirects_can_register(tmp_path):
             assert refused.status_code == 400, redirect
             assert refused.json()["error"] == "invalid_redirect_uri"
         assert (await register(http, base, redirect="http://localhost:6274/oauth/callback")).status_code == 201
+        chatgpt = "https://chatgpt.com/connector/oauth/abc123"
+        assert (await register(http, base, redirect=chatgpt, name="ChatGPT")).status_code == 201
 
 
 async def test_app_names_are_escaped_on_the_login_page(tmp_path):

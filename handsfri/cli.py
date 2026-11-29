@@ -45,8 +45,11 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="handsfri", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    setup = commands.add_parser("setup", help="guided setup: Claude Code, access mode, public link, start at login")
-    setup.add_argument("--mode", choices=[str(m) for m in AccessMode])
+    setup = commands.add_parser(
+        "setup", help="guided setup: Claude Code, public link, start at login, connect your voice app"
+    )
+    setup.add_argument("--mode", choices=[str(m) for m in AccessMode], help="access mode (default: ask)")
+    setup.add_argument("--app", choices=["claude", "chatgpt"], help="voice app to connect (default: ask)")
     setup.add_argument("--tunnel", choices=[str(t) for t in Tunnel])
     setup.add_argument("--public-url", help="with --tunnel ngrok or none: the https address, ending in /mcp")
     setup.add_argument("--home", help="folder for requests that name no project (default: your home folder)")
@@ -54,7 +57,7 @@ def main(argv: list[str] | None = None) -> None:
         "--projects", nargs="*", help="folders to search for projects by name (default: the --home folder)"
     )
     setup.add_argument("--model", help="Claude model, for example 'sonnet' for faster answers")
-    setup.add_argument("--port", type=int, default=8765)
+    setup.add_argument("--port", type=int, help="local port (default: the saved one, else 8765)")
     setup.add_argument("--yes", action="store_true", help="accept every default without asking")
     setup.add_argument("--no-service", action="store_true", help="do not start at login")
 

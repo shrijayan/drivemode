@@ -256,3 +256,11 @@ def test_add_connector_link_prefills_name_and_encoded_url():
         "https://claude.ai/customize/connectors?modal=add-custom-connector"
         "&connectorName=Handsfri&connectorUrl=https%3A%2F%2Fbox.example%2Fmcp"
     )
+
+
+def test_chatgpt_finish_opens_its_plugins_page(monkeypatch):
+    opened = []
+    monkeypatch.setattr(onboarding, "copy_to_clipboard", lambda text: True)
+    monkeypatch.setattr(onboarding.webbrowser, "open", opened.append)
+    onboarding.finish(f"https://{HOST}/mcp", "chatgpt")
+    assert opened == [onboarding.CHATGPT_PLUGINS_PAGE]

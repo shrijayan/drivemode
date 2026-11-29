@@ -43,8 +43,7 @@ npm package (trusted publishing, no token) and attaches the Python build to the 
 ## Setup steps
 
 1. **Claude Code**: runs the SDK's bundled `claude auth status`; if not signed in, `claude auth login`.
-2. **Access mode**: one choice.
-3. **Public link**:
+2. **Public link**:
    - Tailscale found and running: "Using your existing Tailscale: <host>".
    - Not installed: explains why it is needed and asks to install it: `brew install --cask
      tailscale-app` (then opens the app once for macOS's VPN approval), Tailscale's official
@@ -54,11 +53,17 @@ npm package (trusted publishing, no token) and attaches the Python build to the 
    - `tailscale funnel` opens Tailscale's one-click "enable Funnel" link when needed, and is retried
      once after the user enables it.
    - Declining Tailscale offers ngrok or an own https address.
-4. **Start at login**: `service install`.
+3. **Start at login**: `service install`.
+4. **Voice app** (`--app`): Claude opens claude.ai's prefilled Add custom connector link; ChatGPT
+   opens chatgpt.com/plugins with the URL on the clipboard and a note that its voice mode cannot use
+   connectors.
 
-Setup asks no folder questions: Claude Code starts in the home folder, and spoken project names
+The access mode defaults to `ask` (`--mode` overrides it). A re-run keeps the saved port unless
+`--port` is given. Setup asks no folder questions: Claude Code starts in the home folder, and spoken project names
 are searched under it (`--home` and `--projects` override both).
 
-Finally the connector URL is copied to the clipboard and claude.ai's connector page opens.
+Finally the connector URL is copied to the clipboard and the chosen app's connector page opens.
+`chatgpt.com` is in the default `allowed_redirect_hosts`; ChatGPT registers itself with a
+`https://chatgpt.com/connector/oauth/<id>` redirect.
 
 Tailscale Funnel stays on after the bridge stops; turn it off with `tailscale funnel --https=443 off`.

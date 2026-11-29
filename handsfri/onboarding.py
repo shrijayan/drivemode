@@ -37,6 +37,14 @@ def add_connector_link(public_url: str) -> str:
     return f"https://claude.ai/customize/connectors?{query}"
 
 
+CHATGPT_PLUGINS_PAGE = "https://chatgpt.com/plugins"
+DEFAULT_PORT = 8765
+APPS = ["claude", "chatgpt"]
+APP_LABELS = {
+    "claude": "Claude (works in voice mode, on the web, desktop and phone)",
+    "chatgpt": "ChatGPT (typed chat on the web only: its voice mode cannot use connectors yet)",
+}
+
 MODE_LABELS = {
     AccessMode.ASK: "Ask by voice: reads are free, every command or edit is read out for your yes or no",
     AccessMode.READ_ONLY: "Read-only: reading and searching files only",
@@ -84,14 +92,13 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
     _step(1, "Claude Code")
     ensure_claude_login()
 
-    _step(2, "What may Claude Code do when you ask by voice?")
-    mode = AccessMode(args.mode) if args.mode else ask.pick("Choose the access mode:", list(AccessMode), MODE_LABELS)
-
-    # Claude Code starts in the home folder; projects are found by name anywhere under it.
+    # Defaults that are changed later in the settings, not asked here.
+    mode = AccessMode(args.mode) if args.mode else AccessMode.ASK
     home = args.home or str(Path.home())
     projects = list(args.projects) if args.projects is not None else [home]
+    args.port = args.port or saved_port(folder) or DEFAULT_PORT
 
-    _step(3, "A public link the Claude app can reach")
+    _step(2, "A public link your voice app can reach")
     tunnel, public_url = choose_public_link(args, ask)
 
     config = config_from_dict(
@@ -106,16 +113,27 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
         }
     )
     save_config(config, folder / CONFIG_FILE)
-    print(f"Saved {folder / CONFIG_FILE}")
+    print(f"Saved {folder / CONFIG_FILE}. Access mode: {MODE_LABELS[mode]} (change it: handsfri mode)")
 
-    _step(4, "Start automatically")
+    _step(3, "Start automatically")
     if not args.no_service:
         log_file = service.install(folder)
         print(f"Running in the background. Log: {log_file}  (stop: handsfri service uninstall)")
     else:
         print("Start it yourself with: handsfri run")
 
-    finish(config.public_url, interactive=not args.yes)
+    _step(4, "Connect your voice app")
+    app = args.app or ask.pick("Which app do you want to talk to?", APPS, APP_LABELS)
+    finish(config.public_url, app, interactive=not args.yes)
+
+
+def saved_port(folder: Path) -> int | None:
+    """Re-running setup keeps the port of the existing settings."""
+    try:
+        port = json.loads((folder / CONFIG_FILE).read_text()).get("port")
+    except (OSError, ValueError):
+        return None
+    return port if isinstance(port, int) else None
 
 
 def ensure_claude_login(run=subprocess.run) -> None:
@@ -186,19 +204,25 @@ def choose_public_link(args: argparse.Namespace, ask: Prompter) -> tuple[Tunnel,
     return Tunnel.TAILSCALE, f"https://{host}/mcp"
 
 
-def finish(public_url: str, interactive: bool = True) -> None:
+def finish(public_url: str, app: str = "claude", interactive: bool = True) -> None:
     """Hand over the URL. Scripted runs (--yes) leave the clipboard and browser alone."""
     copied = interactive and copy_to_clipboard(public_url)
-    print("\nDone. Last step, on the claude.ai page that opens (it reaches the Claude apps too):")
-    print(
-        f"  1. Add custom connector is filled in with {public_url}"
-        + (" (copied)" if copied else "")
-        + ": click Continue."
-    )
-    print("  2. Click Connect, then type the 6-digit code that appears on this computer.")
-    print("  3. Set the connector's tools to Always allow, so voice mode does not stop to confirm.")
+    shown = public_url + (" (copied)" if copied else "")
+    if app == "chatgpt":
+        print("\nDone. Last step, on chatgpt.com/plugins (needs a paid ChatGPT plan):")
+        print(f"  1. Click +, then Add custom MCP server. Name: {CONNECTOR_NAME}. Server URL: {shown}")
+        print("  2. Authentication: OAuth. Tick 'I understand', click Create, then sign in.")
+        print("  3. Type the 6-digit code that appears on this computer.")
+        print("  ChatGPT uses it in typed chat on the web; its voice mode cannot use connectors yet.")
+        link = CHATGPT_PLUGINS_PAGE
+    else:
+        print("\nDone. Last step, on the claude.ai page that opens (it reaches the Claude apps too):")
+        print(f"  1. Add custom connector is filled in with {shown}: click Continue, then Connect.")
+        print("  2. Type the 6-digit code that appears on this computer.")
+        print("  3. Set the connector's tools to Always allow, so voice mode does not stop to confirm.")
+        link = add_connector_link(public_url)
     if interactive:
-        webbrowser.open(add_connector_link(public_url))
+        webbrowser.open(link)
 
 
 def copy_to_clipboard(text: str) -> bool:

@@ -19,7 +19,7 @@ HOME_ENV = "HANDSFRI_HOME"
 CONFIG_FILE = "config.json"
 AUTH_FILE = "auth.json"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-DEFAULT_REDIRECT_HOSTS = ("claude.ai", "localhost", "127.0.0.1")
+DEFAULT_REDIRECT_HOSTS = ("claude.ai", "chatgpt.com", "localhost", "127.0.0.1")
 MODEL_RE = re.compile(r"[A-Za-z0-9._\[\]-]{1,64}")
 HOST_RE = re.compile(r"[a-z0-9.-]{1,253}")
 

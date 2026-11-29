@@ -14,7 +14,8 @@ Claude app (voice) ──HTTPS──> Tailscale Funnel / ngrok ──> handsfri 
 ```
 
 Status: first release, built and tested for **Claude Code + the Claude app** (web, desktop, iOS,
-Android). Other voice apps (ChatGPT) and agents (Codex, Cursor, Gemini) are planned; see
+Android). ChatGPT can connect too, in typed chat on the web only (its voice mode cannot use
+connectors yet). Other agents (Codex, Cursor, Gemini) are planned; see
 [docs/overview.md](docs/overview.md).
 
 ## What you can say
@@ -46,13 +47,15 @@ The installer adds [uv](https://docs.astral.sh/uv/) if needed, installs the brid
 guided setup:
 
 1. **Claude Code**: checks it is signed in, or opens the sign-in.
-2. **Access mode**: one choice (see below).
-3. **Public link**: if you already use [Tailscale](https://tailscale.com), it says so and uses it.
+2. **Public link**: if you already use [Tailscale](https://tailscale.com), it says so and uses it.
    If not, it explains why it needs it and asks to install it (Homebrew on macOS, Tailscale's
    official script on Linux, winget on Windows). The browser then opens to sign in (or create a free
    account) and to enable Funnel with one click. The link (`https://<machine>.<tailnet>.ts.net/mcp`)
    never changes. ngrok or your own https address work too.
-4. **Start at login**: runs the bridge in the background now and after every login.
+3. **Start at login**: runs the bridge in the background now and after every login.
+4. **Voice app**: Claude (default) or ChatGPT; its connector page opens.
+
+The access mode starts as `ask` (see below); change it with `handsfri mode`.
 
 At the end the connector URL is on your clipboard and claude.ai's connector page is open.
 
@@ -69,6 +72,15 @@ Already have uv? `uv tool install git+https://github.com/shrijayan/handsfri && h
    mode does not stop for confirmations.
 
 Connectors added on the web also appear in the mobile apps.
+
+## Connect ChatGPT
+
+Needs a paid ChatGPT plan. Works in typed chat on chatgpt.com; ChatGPT's voice mode and mobile apps
+cannot use custom MCP servers yet.
+
+1. On [chatgpt.com/plugins](https://chatgpt.com/plugins) click **+**, then **Add custom MCP server**.
+2. Name `Handsfri`, server URL from setup, authentication **OAuth**. Tick **I understand**, click
+   **Create**, then sign in with the 6-digit code shown on your computer.
 
 ## Access modes
 
