@@ -98,7 +98,7 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
     print(f"Saved {folder / CONFIG_FILE}")
 
     _step(4, "Start automatically")
-    if not args.no_service and ask.confirm("Start Handsfri now and whenever you log in?"):
+    if not args.no_service:
         log_file = service.install(folder)
         print(f"Running in the background. Log: {log_file}  (stop: handsfri service uninstall)")
     else:

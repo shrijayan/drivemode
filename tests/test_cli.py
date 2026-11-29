@@ -52,6 +52,29 @@ def test_setup_asks_no_folder_questions_and_uses_home(tmp_path, monkeypatch):
     assert not [p for p in asked if "older" in p.lower()]
 
 
+def test_setup_starts_at_login_without_asking(tmp_path, monkeypatch):
+    monkeypatch.setattr(onboarding.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(onboarding, "ensure_claude_login", lambda: None)
+    monkeypatch.setattr(onboarding, "finish", lambda url, interactive: None)
+    installed = []
+    monkeypatch.setattr(onboarding.service, "install", lambda folder: installed.append(folder) or "log")
+    asked = []
+    prompter = onboarding.Prompter(False, read=lambda prompt: asked.append(prompt) or "")
+    args = argparse.Namespace(
+        mode="full",
+        home=None,
+        projects=None,
+        tunnel="none",
+        public_url="https://box.example/mcp",
+        port=8765,
+        model="",
+        no_service=False,
+        yes=False,
+    )
+    onboarding.run_setup(args, tmp_path / "settings", prompter)
+    assert installed == [tmp_path / "settings"] and asked == []
+
+
 def test_sessions_lists_resume_commands(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HANDSFRI_HOME", str(tmp_path))
     rows = [
