@@ -44,18 +44,20 @@ npm package (trusted publishing, no token) and attaches the Python build to the 
 
 1. **Claude Code**: runs the SDK's bundled `claude auth status`; if not signed in, `claude auth login`.
 2. **Access mode**: one choice.
-3. **Folders**: home folder and project folders.
-4. **Public link**:
+3. **Public link**:
    - Tailscale found and running: "Using your existing Tailscale: <host>".
    - Not installed: explains why it is needed and asks to install it: `brew install --cask
      tailscale-app` (then opens the app once for macOS's VPN approval), Tailscale's official
      `install.sh` on Linux, `winget` on Windows, otherwise the download page.
    - Not signed in: `tailscale up`, opening its sign-in link in the browser.
-   - If public port 443 already forwards somewhere else, asks before replacing it.
+   - If public port 443 already forwards somewhere else, replaces it and prints the old target.
    - `tailscale funnel` opens Tailscale's one-click "enable Funnel" link when needed, and is retried
      once after the user enables it.
    - Declining Tailscale offers ngrok or an own https address.
-5. **Start at login**: `service install`.
+4. **Start at login**: `service install`.
+
+Setup asks no folder questions: Claude Code starts in the home folder, and spoken project names
+are searched under it (`--home` and `--projects` override both).
 
 Finally the connector URL is copied to the clipboard and claude.ai's connector page opens.
 

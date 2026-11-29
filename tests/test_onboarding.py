@@ -77,12 +77,11 @@ def test_declining_tailscale_offers_ngrok_or_own_address(monkeypatch):
     assert fake.calls == []
 
 
-def test_port_443_used_by_another_app_is_not_taken_without_asking(monkeypatch):
+def test_port_443_used_by_another_app_is_replaced_and_reported(monkeypatch, capsys):
     fake = FakeTailscale(monkeypatch, port_443="http://127.0.0.1:3000")
-    with pytest.raises(ConfigError, match="unchanged"):
-        choose_public_link(args(), answers("n"))
-    assert fake.calls == []
-    assert choose_public_link(args(), answers("y"))[0] is Tunnel.TAILSCALE
+    assert choose_public_link(args(), answers())[0] is Tunnel.TAILSCALE
+    assert fake.calls == ["funnel:8765"]
+    assert "went to http://127.0.0.1:3000" in capsys.readouterr().out
 
 
 def test_our_own_port_443_mapping_needs_no_question(monkeypatch):

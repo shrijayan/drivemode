@@ -1,3 +1,4 @@
+import argparse
 import json
 import platform
 import shlex
@@ -26,6 +27,29 @@ def test_setup_with_flags_writes_settings_and_mode_changes_them(tmp_path, monkey
     cli.main(["mode", "read-only"])
     assert load_config(tmp_path / "home" / "config.json").access_mode is AccessMode.READ_ONLY
     assert "https://box.example/mcp" in capsys.readouterr().out
+
+
+def test_setup_asks_no_folder_questions_and_uses_home(tmp_path, monkeypatch):
+    monkeypatch.setattr(onboarding.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(onboarding, "ensure_claude_login", lambda: None)
+    monkeypatch.setattr(onboarding, "finish", lambda url, interactive: None)
+    asked = []
+    prompter = onboarding.Prompter(False, read=lambda prompt: asked.append(prompt) or "")
+    args = argparse.Namespace(
+        mode="full",
+        home=None,
+        projects=None,
+        tunnel="none",
+        public_url="https://box.example/mcp",
+        port=8765,
+        model="",
+        no_service=True,
+        yes=False,
+    )
+    onboarding.run_setup(args, tmp_path / "settings", prompter)
+    config = load_config(tmp_path / "settings" / "config.json")
+    assert config.home_dir == tmp_path and config.project_roots == (tmp_path,)
+    assert not [p for p in asked if "older" in p.lower()]
 
 
 def test_sessions_lists_resume_commands(tmp_path, monkeypatch, capsys):

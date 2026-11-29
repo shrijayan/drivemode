@@ -76,17 +76,11 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
     _step(2, "What may Claude Code do when you ask by voice?")
     mode = AccessMode(args.mode) if args.mode else ask.pick("Choose the access mode:", list(AccessMode), MODE_LABELS)
 
-    _step(3, "Folders")
-    home = args.home or ask.text("Folder for requests that name no project", str(Path.home()))
-    default_projects = ",".join(str(p) for p in [Path.home() / "projects"] if p.is_dir())
-    projects_text = (
-        ",".join(args.projects)
-        if args.projects is not None
-        else ask.text("Folders that hold your projects (comma separated)", default_projects)
-    )
-    projects = [p.strip() for p in projects_text.split(",") if p.strip()]
+    # Claude Code starts in the home folder; projects are found by name anywhere under it.
+    home = args.home or str(Path.home())
+    projects = list(args.projects) if args.projects is not None else [home]
 
-    _step(4, "A public link the Claude app can reach")
+    _step(3, "A public link the Claude app can reach")
     tunnel, public_url = choose_public_link(args, ask)
 
     config = config_from_dict(
@@ -103,7 +97,7 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
     save_config(config, folder / CONFIG_FILE)
     print(f"Saved {folder / CONFIG_FILE}")
 
-    _step(5, "Start automatically")
+    _step(4, "Start automatically")
     if not args.no_service and ask.confirm("Start Handsfri now and whenever you log in?"):
         log_file = service.install(folder)
         print(f"Running in the background. Log: {log_file}  (stop: handsfri service uninstall)")
@@ -170,8 +164,8 @@ def choose_public_link(args: argparse.Namespace, ask: Prompter) -> tuple[Tunnel,
     host = tailscale_host(cli)
     target = port_443_target(cli)
     ours = f"http://127.0.0.1:{args.port}"
-    if target not in (None, ours) and not ask.confirm(f"Public port 443 on {host} now goes to {target}. Replace it?"):
-        raise ConfigError("Left Tailscale Funnel unchanged. Free port 443, or use --tunnel none.")
+    if target not in (None, ours):
+        print(f"Public port 443 on {host} went to {target}; it now goes to Handsfri.")
     print("Turning on Tailscale Funnel. If a page opens, click Enable.")
     try:
         enable_funnel(cli, args.port)
@@ -214,4 +208,4 @@ def _other_address(tunnel: Tunnel, args: argparse.Namespace, ask: Prompter) -> t
 
 
 def _step(number: int, title: str) -> None:
-    print(f"\n[{number}/5] {title}")
+    print(f"\n[{number}/4] {title}")

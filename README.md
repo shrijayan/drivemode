@@ -47,13 +47,12 @@ guided setup:
 
 1. **Claude Code**: checks it is signed in, or opens the sign-in.
 2. **Access mode**: one choice (see below).
-3. **Folders**: where your projects live (default `~/projects`).
-4. **Public link**: if you already use [Tailscale](https://tailscale.com), it says so and uses it.
+3. **Public link**: if you already use [Tailscale](https://tailscale.com), it says so and uses it.
    If not, it explains why it needs it and asks to install it (Homebrew on macOS, Tailscale's
    official script on Linux, winget on Windows). The browser then opens to sign in (or create a free
    account) and to enable Funnel with one click. The link (`https://<machine>.<tailnet>.ts.net/mcp`)
    never changes. ngrok or your own https address work too.
-5. **Start at login**: runs the bridge in the background now and after every login.
+4. **Start at login**: runs the bridge in the background now and after every login.
 
 At the end the connector URL is on your clipboard and claude.ai's connector page is open.
 

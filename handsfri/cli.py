@@ -50,7 +50,9 @@ def main(argv: list[str] | None = None) -> None:
     setup.add_argument("--tunnel", choices=[str(t) for t in Tunnel])
     setup.add_argument("--public-url", help="with --tunnel ngrok or none: the https address, ending in /mcp")
     setup.add_argument("--home", help="folder for requests that name no project (default: your home folder)")
-    setup.add_argument("--projects", nargs="*", help="folders that hold your projects (default: ~/projects)")
+    setup.add_argument(
+        "--projects", nargs="*", help="folders to search for projects by name (default: the --home folder)"
+    )
     setup.add_argument("--model", help="Claude model, for example 'sonnet' for faster answers")
     setup.add_argument("--port", type=int, default=8765)
     setup.add_argument("--yes", action="store_true", help="accept every default without asking")
