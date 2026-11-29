@@ -38,7 +38,7 @@ Not in scope yet (roadmap, in order):
    terminal". (Start at login already exists: `handsfri service install`.)
 2. "Do you have your own domain?" in setup: a Cloudflare named tunnel on the user's domain, as an
    alternative to Tailscale.
-3. Publish to PyPI as `handsfri` (name is free), then switch the installers from the GitHub URL to `uv tool install handsfri`.
+3. Publish to PyPI as `handsfri` once the PyPI account is available; until then releases go to npm and GitHub only, and the installers install from the GitHub URL.
 4. Hands-free for sessions started in the owner's own terminal: Claude Code hooks
    (`PermissionRequest`, `Notification`, `Stop`) that forward prompts to the bridge and wait for the
    spoken answer.

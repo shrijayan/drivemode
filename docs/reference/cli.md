@@ -15,7 +15,7 @@ from the terminal.
 
 The npm package in [npm/](../../npm) bundles both installers (copied in at `npm pack`). Its
 `handsfri` command runs the uv-installed `handsfri` with the same arguments, or the bundled
-installer when that is missing. npm and PyPI releases share one version: the release workflow
+installer when that is missing. The npm package and the Python package share one version: the release workflow
 refuses a tag that does not match both `pyproject.toml` and `npm/package.json`.
 
 ## Commands
