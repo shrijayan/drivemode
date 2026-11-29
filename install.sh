@@ -17,9 +17,11 @@ echo "Installing Handsfri..."
 uv tool install --force "$PACKAGE"
 BIN="$(uv tool dir --bin)/handsfri"
 
-# The script itself arrives on stdin, so the setup questions read from the terminal.
-if [ -r /dev/tty ]; then
-    "$BIN" setup < /dev/tty
+# The script itself arrives on stdin, so the setup questions read from the terminal, opened by its
+# device path: Claude Code (Bun) crashes on a stdin opened from /dev/tty on macOS.
+TERMINAL="/dev/$(ps -o tty= -p $$ 2>/dev/null | tr -d ' ')"
+if [ -c "$TERMINAL" ] && [ -r "$TERMINAL" ]; then
+    "$BIN" setup < "$TERMINAL"
 else
     echo "Installed. Run this to finish: handsfri setup"
 fi

@@ -109,6 +109,31 @@ def test_claude_code_login_is_checked_and_started_when_needed(monkeypatch):
     assert calls == [["auth", "status"], ["auth", "login"]]
 
 
+def test_claude_code_status_runs_without_stdin(monkeypatch):
+    monkeypatch.setattr(onboarding, "claude_cli", lambda: "claude")
+    seen = {}
+
+    def run(command, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"loggedIn": True}), stderr="")
+
+    ensure_claude_login(run)
+    assert seen["stdin"] is subprocess.DEVNULL
+
+
+def test_unreadable_claude_code_status_stops_setup_with_its_error(monkeypatch):
+    monkeypatch.setattr(onboarding, "claude_cli", lambda: "claude")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command[1:])
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="error: EINVAL: invalid argument, kqueue")
+
+    with pytest.raises(ConfigError, match="kqueue"):
+        ensure_claude_login(run)
+    assert calls == [["auth", "status"]]
+
+
 class FakeProcess:
     def __init__(self, lines, code=0):
         self.stdout = io.StringIO("".join(lines))

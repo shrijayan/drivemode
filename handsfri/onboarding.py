@@ -115,11 +115,13 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
 
 def ensure_claude_login(run=subprocess.run) -> None:
     cli = claude_cli()
-    done = run([cli, "auth", "status"], capture_output=True, text=True, timeout=30)
+    # No stdin: Claude Code (Bun) crashes on a stdin reopened from /dev/tty on macOS.
+    done = run([cli, "auth", "status"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
     try:
         logged_in = json.loads(done.stdout).get("loggedIn") is True
     except ValueError:
-        logged_in = False
+        detail = (done.stderr or done.stdout).strip()[-500:]
+        raise ConfigError(f"Could not read Claude Code's sign-in status ({cli} auth status):\n{detail}") from None
     if logged_in:
         print("Claude Code is signed in.")
         return
