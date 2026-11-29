@@ -40,7 +40,10 @@ MAX_HOOK_BYTES = 1_000_000
 INSTRUCTIONS = """\
 These tools run {agent} on the user's own computer, so you can act as their hands-free assistant \
 across all their projects. Several tasks can run at once.
-- start_task: anything about the user's computer, code or projects. Name the project if the user does.
+- start_task: new work about the user's computer, code or projects. Name the project if the user does.
+- reply_to_task: every follow-up, correction or extra detail about a task from this conversation, even \
+while it is still working (it reaches the same session when the current step ends). Never start a \
+second task for the same work.
 - Tool calls return within about 20 seconds. If a task is still working, tell the user briefly and \
 carry on with them; call check_tasks when they ask for news or when you are idle.
 - When a task needs a yes or no, read the request to the user and call approve_task with their answer.
@@ -168,7 +171,10 @@ def build_server(
             str | None, Field(description="ID from find_sessions, to continue that earlier session.")
         ] = None,
     ) -> str:
-        """Start work on the user's computer: a question, a task or a follow-up to an earlier session.
+        """Start NEW work on the user's computer, or continue an earlier session found with find_sessions.
+
+        Not for follow-ups, corrections or extra details about a task from this conversation, even one
+        still working: send those with reply_to_task so they stay in the same session.
 
         Returns the result if it is ready within about 20 seconds, otherwise says the task is still
         working; collect it later with check_tasks.
@@ -209,9 +215,13 @@ def build_server(
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
     async def reply_to_task(
         task_id: Annotated[int, Field(ge=1)],
-        message: Annotated[str, Field(description="The user's follow-up or answer to the task's question.")],
+        message: Annotated[str, Field(description="The user's follow-up, correction or extra detail.")],
     ) -> str:
-        """Send a follow-up or an answer to a task that has finished its last step. Keeps its context."""
+        """Continue a task in its own session: a follow-up, a correction or more detail from the user.
+
+        Works while the task is still working (the message is passed on when its current step ends) and
+        after it is done. For a yes or no to the task's question, use approve_task.
+        """
         try:
             return await manager.reply(task_id, validate_text(message, "message"))
         except TaskError as error:

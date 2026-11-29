@@ -85,10 +85,26 @@ async def test_follow_up_reuses_the_session(backend):
     assert len(backend.sessions) == 1
 
 
-async def test_follow_up_to_a_busy_task_is_refused(backend):
+async def test_follow_up_to_a_busy_task_is_queued_into_the_same_session(backend):
     manager = make_manager(backend, reply_within=0.05)
-    await manager.start("forever", "home", HOME)
-    with pytest.raises(TaskError, match="still busy"):
+    await manager.start("slow:0.2", "home", HOME)
+    queued = await manager.reply(1, "also check Hello Robbie")
+    assert "Task 1 (home) is still working" in queued
+    await manager.reply(1, "and its branch")
+    manager._reply_within = 1.0
+    done = await manager.check(1)
+    assert done.startswith("Task 1 (home) is done: answer to The user added these, in order")
+    assert len(backend.sessions) == 1
+    assert backend.turns == [
+        "slow:0.2",
+        "The user added these, in order, while you were working:\n- also check Hello Robbie\n- and its branch",
+    ]
+
+
+async def test_follow_up_to_a_task_waiting_for_a_yes_or_no_is_refused(backend):
+    manager = make_manager(backend)
+    await manager.start("ask:may I push?", "home", HOME)
+    with pytest.raises(TaskError, match="approve_task"):
         await manager.reply(1, "more")
 
 

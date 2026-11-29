@@ -9,7 +9,7 @@ task, ambiguous project, empty request) come back as tool errors with a spoken e
 |---|---|---|
 | `start_task` | `request`; optional `project` (spoken name or path) or `session` (ID from `find_sessions`) | `Task N (place) is done: …`, `… needs a yes or no. <question> …`, `… failed: …` or `… is still working, 12 seconds so far. Call check_tasks …` |
 | `check_tasks` | optional `task_id` | With an ID: that task's status, waiting for a change. Without: every unheard result, every waiting question and every running task, one per line. |
-| `reply_to_task` | `task_id`, `message` | Same as `start_task`; continues the task's session. Refused while the task is busy. |
+| `reply_to_task` | `task_id`, `message` | Same as `start_task`; continues the task's session. While working, queued until the current step ends; refused while waiting for a yes or no. |
 | `approve_task` | `task_id`, `approve` (bool) | Same as `start_task`, after passing the yes or no to the agent. |
 | `stop_task` | `task_id` | `Stopped task N.` Closes the session. |
 | `find_sessions` | optional `search`, `project`, `within_days` | Up to 5 sessions from any folder: `Session <8-char id>: <title> (<folder>), active <when>. Last it said: …`, or a hint to use `start_task` when nothing matches |

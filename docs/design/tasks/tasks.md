@@ -15,13 +15,16 @@ the limit for news, so a voice assistant can poll cheaply.
 
 Each `start_task` opens its own agent session (for Claude Code, its own process), started in the
 project folder. Tasks therefore run in parallel, also within one project. `reply_to_task` continues
-the same session with its context. `max_running_tasks` (default 6) caps how many work at once.
+the same session with its context. A follow-up sent while the task is working is queued and passed
+on, as one message in order, when the current step ends; the task's answer is the last step's.
+While the task waits for a yes or no, `reply_to_task` is refused in favour of `approve_task`. `max_running_tasks` (default 6) caps how many work at once.
 
 ## Lifecycle
 
 ```mermaid
 stateDiagram-v2
     [*] --> working: start_task / reply_to_task
+    working --> working: reply_to_task (queued until the step ends)
     working --> needs_approval: agent asks permission
     needs_approval --> working: approve_task
     working --> done

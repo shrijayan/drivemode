@@ -59,6 +59,8 @@ class Task:
     last_active_wall: float = 0.0  # seconds since the epoch, comparable with transcript times
     session: AgentSession | None = None
     runner: asyncio.Task[None] | None = None
+    # Follow-ups sent while the agent was working; passed on, in order, when its current step ends.
+    queued: list[str] = field(default_factory=list)
     # Questions waiting for a yes or no, oldest first; the agent can ask several at once.
     approvals: list[tuple[str, asyncio.Future[bool]]] = field(default_factory=list, repr=False)
 
@@ -127,8 +129,12 @@ class TaskManager:
 
     async def reply(self, task_id: int, message: str) -> str:
         task = self._get(task_id)
-        if task.state in ACTIVE:
-            raise TaskError(f"Task {task.id} is still busy. Use check_tasks, approve_task or stop_task first.")
+        if task.state is State.NEEDS_APPROVAL:
+            raise TaskError(f"Task {task.id} is waiting for a yes or no. Answer it with approve_task first.")
+        if task.state is State.WORKING:
+            task.queued.append(message)
+            log.info("Task %d follow-up queued until its current step ends: %r", task.id, message)
+            return await self._report_when_settled(task)
         if task.state in ENDED or (task.session is None and task.resume is None):
             raise TaskError(f"Task {task.id} has ended. Start a new task instead.")
         await self._pick_up_outside_changes(task)
@@ -204,8 +210,13 @@ class TaskManager:
                     if task.session.note:
                         task.intro, task.fork = task.session.note, True
                 answer = await task.session.run_turn(text)
+                while task.queued:
+                    follow_ups, task.queued = task.queued, []
+                    log.info("Task %d: passing on %d queued follow-up(s)", task.id, len(follow_ups))
+                    answer = await task.session.run_turn(_follow_up_text(follow_ups))
             self._set(task, State.DONE, answer)
         except TimeoutError:
+            task.queued.clear()
             log.warning("Task %d hit the %.0fs limit; stopping it", task.id, self._task_timeout)
             self._release_approval(task)
             minutes = self._task_timeout / 60
@@ -213,10 +224,12 @@ class TaskManager:
             await self._interrupt_or_drop(task)
             self._set(task, State.FAILED, outcome)
         except AgentError as error:
+            task.queued.clear()
             # The process may be gone; a follow-up reopens the conversation from its transcript.
             await self._drop_session(task)
             self._set(task, State.FAILED, str(error))
         except Exception:
+            task.queued.clear()
             log.exception("Task %d failed", task.id)
             await self._drop_session(task)
             self._set(task, State.FAILED, "It failed unexpectedly. Details are in the bridge log.")
@@ -382,3 +395,10 @@ class TaskManager:
                 await self.close_idle_sessions()
             except Exception:
                 log.exception("Closing idle sessions failed")
+
+
+def _follow_up_text(messages: list[str]) -> str:
+    if len(messages) == 1:
+        return f"The user added this while you were working:\n{messages[0]}"
+    listed = "\n".join(f"- {m}" for m in messages)
+    return f"The user added these, in order, while you were working:\n{listed}"
