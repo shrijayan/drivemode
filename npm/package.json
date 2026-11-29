@@ -1,6 +1,6 @@
 {
   "name": "handsfri",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Talk to Claude Code on your computer from the Claude app's voice mode, hands-free.",
   "license": "MIT",
   "repository": {
