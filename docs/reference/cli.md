@@ -27,6 +27,12 @@ npm package (trusted publishing, no token) and attaches the Python build to the 
 1.0, `feat:` bumps the minor version and `fix:` the patch. Settings live in
 `release-please-config.json` and `.release-please-manifest.json`.
 
+## Website
+
+[site/index.html](../../site/index.html) is the landing page, a single static file with no build
+step. [pages.yml](../../.github/workflows/pages.yml) publishes `site/` to GitHub Pages
+(https://shrijayan.github.io/handsfri/) on every push to `main` that changes it.
+
 ## Commands
 
 | Command | Effect |
@@ -71,7 +77,9 @@ per release. A source checkout (`uv run`) never updates itself. Turn it off with
 3. **Start at login**: `service install`.
 4. **Voice app** (`--app`): Claude opens claude.ai's prefilled Add custom connector link; ChatGPT
    opens chatgpt.com/plugins with the URL on the clipboard and a note that its voice mode cannot use
-   connectors.
+   connectors. There the user clicks **+** > **Add custom MCP server**, enters the name `Handsfri`,
+   the URL and authentication **OAuth**, and signs in with the 6-digit code (paid ChatGPT plan,
+   typed chat on chatgpt.com only).
 
 The access mode defaults to `ask` (`--mode` overrides it). A re-run keeps the saved port unless
 `--port` is given. Setup asks no folder questions: Claude Code starts in the home folder, and spoken project names
