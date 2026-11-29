@@ -10,7 +10,7 @@
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         { "type": "json", "path": "npm/package.json", "jsonpath": "$.version" },
-        { "type": "toml", "path": "uv.lock", "jsonpath": "$.package[?(@.name==='handsfri')].version" }
+        { "type": "toml", "path": "uv.lock", "jsonpath": "$.package[?(@.name.value==='handsfri')].version" }
       ]
     }
   }
