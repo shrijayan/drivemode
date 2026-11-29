@@ -185,7 +185,9 @@ async def test_sign_in_with_the_code_then_use_the_tools(tmp_path):
             names = {tool.name for tool in (await client.list_tools()).tools}
             assert names == {"start_task", "check_tasks", "reply_to_task", "approve_task", "stop_task", "find_sessions"}
             answer = await client.call_tool("start_task", {"request": "  what is in my health repo?  "})
-            assert answer.content[0].text == "Task 1 (home) is done: answer to what is in my health repo?"
+            text = answer.content[0].text
+            assert text.startswith("Task 1 (home) is done: answer to what is in my health repo?\n")
+            assert "reply_to_task" in text
             empty = await client.call_tool("start_task", {"request": " "})
             assert empty.is_error and "empty" in empty.content[0].text
             missing = await client.call_tool("check_tasks", {"task_id": 7})
@@ -312,8 +314,8 @@ async def test_find_and_continue_an_earlier_session(tmp_path):
             "Last it said: Should I use Postgres or SQLite?"
         )
         resumed = (await client.call_tool("start_task", {"request": "Postgres", "session": "aaaa1111"})).content[0]
-        assert resumed.text == (
-            "Continuing your earlier session 'Finance platform'. Task 1 (finance) is done: answer to Postgres"
+        assert resumed.text.startswith(
+            "Continuing your earlier session 'Finance platform'. Task 1 (finance) is done: answer to Postgres\n"
         )
         assert backend.sessions[0].resume == "aaaa1111-0000" and not backend.sessions[0].fork
 

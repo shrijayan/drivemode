@@ -52,6 +52,12 @@ what a session was doing or what it asked. To continue one, call start_task with
 - Speak results naturally and briefly. Do not read out task IDs unless needed to tell tasks apart."""
 
 
+FOLLOW_UP_HINT = (
+    "For any follow-up, correction or extra detail about this, call reply_to_task with this task's ID "
+    "(even while it is still working); do not start a new task."
+)
+
+
 def validate_text(text: str, what: str) -> str:
     text = text.strip()
     if not text:
@@ -190,7 +196,7 @@ def build_server(
         try:
             if session is None:
                 place, cwd = place_of(project)
-                return note(await manager.start(text, place, cwd))
+                return note(f"{await manager.start(text, place, cwd)}\n{FOLLOW_UP_HINT}")
             info = await find_session(session)
             if info.cwd is None or not info.cwd.is_dir():
                 raise ToolError("That session's folder no longer exists.")
@@ -202,7 +208,8 @@ def build_server(
                 )
             else:
                 intro = f"Continuing your earlier session '{info.title}'."
-            return note(await manager.start(text, info.cwd.name, info.cwd, resume=info.id, fork=live, intro=intro))
+            result = await manager.start(text, info.cwd.name, info.cwd, resume=info.id, fork=live, intro=intro)
+            return note(f"{result}\n{FOLLOW_UP_HINT}")
         except TaskError as error:
             raise ToolError(str(error)) from None
 
