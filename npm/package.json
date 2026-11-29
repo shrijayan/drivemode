@@ -1,6 +1,6 @@
 {
   "name": "handsfri",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Talk to Claude Code on your computer from the Claude app's voice mode, hands-free.",
   "license": "MIT",
   "repository": {
@@ -10,10 +10,23 @@
   },
   "homepage": "https://github.com/shrijayan/handsfri",
   "bugs": "https://github.com/shrijayan/handsfri/issues",
-  "keywords": ["claude-code", "mcp", "voice", "agents"],
-  "bin": { "handsfri": "bin/handsfri.js" },
-  "files": ["bin", "install.sh", "install.ps1"],
-  "engines": { "node": ">=18" },
+  "keywords": [
+    "claude-code",
+    "mcp",
+    "voice",
+    "agents"
+  ],
+  "bin": {
+    "handsfri": "bin/handsfri.js"
+  },
+  "files": [
+    "bin",
+    "install.sh",
+    "install.ps1"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "prepack": "node -e \"for (const f of ['install.sh','install.ps1']) require('fs').copyFileSync('../'+f, f)\"",
     "test": "node --test"
