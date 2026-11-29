@@ -19,13 +19,14 @@ A new agent is a new module plus one branch in `create_backend()` (`backends/__i
 `agent: claude` with `claude` on PATH. Why: [decisions/0006-real-background-sessions.md](../decisions/0006-real-background-sessions.md).
 
 - **Start:** `claude --bg --name "voice: <request>" --permission-mode <mode> --settings <hooks> --disallowedTools AskUserQuestion,ExitPlanMode --append-system-prompt <voice instructions> [--model] [--resume <id> [--fork-session]] <request>`, in the task's folder. The 8-character ID is read from `backgrounded · <id>`; `started a copy as <id>` means the session was already running, and the voice reply says a copy was continued.
+- **Resume:** the same, without `--name` and with `--resume <id>` (plus `--fork-session` for a copy), so a resumed session keeps the name the owner knows it by.
 - **Hooks:** `PreToolUse` (every tool) and `Stop`, both running `<python> -m handsfri hook --home <settings folder>` ([handsfri/hook.py](../../handsfri/hook.py)). It posts the event to `http://127.0.0.1:<port>/hooks` with the secret from `hook.json` (new at every bridge start) and prints the answer. If the bridge is down, PreToolUse is denied with a spoken reason.
 - **Decisions:** `full` allows everything (permission mode `bypassPermissions`); `ask` allows the free tools and asks by voice for the rest; `read-only` allows Read, Grep and Glob only. `ask` and `read-only` add `SECRET_FILE_RULES` as deny rules.
 - **Answer:** the Stop hook's `last_assistant_message`. Every 10 s `claude agents --json --all` is checked, so a session that fails without a Stop fails the turn (pointing to `claude logs <id>`).
 - **Follow-up:** `claude stop <id>`, then `claude --bg --resume <session id> <message>` without flags.
 - **Close / interrupt:** `claude stop <id>`; the conversation stays for `claude attach` and `/resume`.
 - **Request text:** `@` becomes `＠` and a leading `/` gets a prefix, so text never attaches files or runs commands.
-- **Not trusted:** if neither the folder nor a parent is trusted in `~/.claude.json`, the task runs on the SDK backend below and the reply says it won't show in `claude agents`.
+- **Not trusted:** if the folder is not trusted in `~/.claude.json` (a plain folder inherits trust from a parent; a git repository needs its own root, or a folder inside it, trusted, as `claude --bg` requires), the task runs on the SDK backend below and the reply says it won't show in `claude agents`.
 
 ## Claude Code through the SDK (`claude.py`)
 

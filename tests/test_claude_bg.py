@@ -196,6 +196,18 @@ def test_trust_is_inherited_from_a_parent_folder(tmp_path):
     assert is_trusted(Path("/x"), tmp_path / "missing.json")
 
 
+def test_a_git_repository_needs_its_own_trust(tmp_path):
+    config = tmp_path / ".claude.json"
+    config.write_text(json.dumps({"projects": {str(tmp_path): {"hasTrustDialogAccepted": True}}}))
+    repo = tmp_path / "projects" / "app"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "src").mkdir()
+    assert not is_trusted(repo, config)
+    assert not is_trusted(repo / "src", config)
+    config.write_text(json.dumps({"projects": {str(repo): {"hasTrustDialogAccepted": True}}}))
+    assert is_trusted(repo / "src", config)
+
+
 class Response(io.BytesIO):
     def __enter__(self):
         return self

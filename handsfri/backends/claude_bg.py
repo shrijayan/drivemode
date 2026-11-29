@@ -70,14 +70,22 @@ def spoken_text(text: str) -> str:
 
 
 def is_trusted(cwd: Path, config_file: Path | None = None) -> bool:
-    """Claude Code starts background sessions only in folders it trusts (the folder or a parent)."""
+    """Claude Code starts background sessions only in folders it trusts.
+
+    A plain folder inherits trust from a parent; a git repository must be trusted itself (its root or a
+    folder inside it), as seen with `claude --bg`.
+    """
     path = config_file or Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home())) / ".claude.json"
     try:
         projects = json.loads(path.read_text(encoding="utf-8")).get("projects", {})
     except (OSError, ValueError):
         return True  # cannot tell; the launch itself reports an untrusted folder
     folder = cwd.resolve()
-    return any(projects.get(str(p), {}).get("hasTrustDialogAccepted") for p in [folder, *folder.parents])
+    chain = [folder, *folder.parents]
+    repo = next((p for p in chain if (p / ".git").exists()), None)
+    if repo is not None:
+        chain = chain[: chain.index(repo) + 1]
+    return any(projects.get(str(p), {}).get("hasTrustDialogAccepted") for p in chain)
 
 
 class BackgroundBackend:
