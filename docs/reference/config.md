@@ -12,7 +12,7 @@ bridge with a message naming the key.
 |---|---|---|
 | `public_url` | required | Connector URL, `https://<host>/mcp`. https and port 443 only (`http://localhost` allowed for testing). |
 | `agent` | `claude` | `claude`: real background sessions with your `claude` (SDK sessions when `claude` is not on PATH or the folder is untrusted). `claude-sdk`: always SDK sessions. |
-| `access_mode` | `ask` | `ask`, `read-only` or `full`; see the README. Read for every new task. |
+| `access_mode` | `ask` | `ask`, `read-only` or `full`; see [Access modes](#access-modes). Read for every new task. |
 | `tunnel` | `tailscale` | `tailscale`, `ngrok` or `none` (started by `run`). |
 | `home_dir` | your home folder | Where tasks that name no project run. |
 | `project_roots` | `[]` | Folders searched for spoken project names. |
@@ -25,3 +25,17 @@ bridge with a message naming the key.
 | `idle_close_minutes` | `30` | Close an idle task's process; it is resumed when needed. |
 | `allowed_redirect_hosts` | `["claude.ai", "chatgpt.com", "localhost", "127.0.0.1"]` | Where sign-in may send a code. |
 | `auto_update` | `true` | The background bridge installs a new release 24 hours after it is published, when no task is running, then restarts. Windows only notifies. |
+
+## Access modes
+
+Set during setup; change any time with `handsfri mode <mode>`. New tasks use the new mode.
+
+| Mode | What Claude Code may do |
+|---|---|
+| `ask` (default) | Read and search freely. Every command, edit or web request is read to you for a yes or no. |
+| `read-only` | Read and search only. |
+| `full` | Everything, approved automatically. |
+
+With `use_claude_settings`, your own Claude Code setup (settings, MCP servers, CLAUDE.md, skills) is
+loaded in `ask` and `full`, but `ask` always asks, even where your settings would allow a tool. How
+each mode maps to Claude Code permissions: [backends.md](backends.md).
