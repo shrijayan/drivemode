@@ -177,7 +177,10 @@ class BackgroundBackend:
         return json.dumps(data)
 
     def launch_args(self, mode: AccessMode, title: str, text: str, resume: str | None, fork: bool) -> list[str]:
-        args = [self._claude, "--bg", "--name", title, "--permission-mode", PERMISSION_MODES[mode]]
+        args = [self._claude, "--bg"]
+        if not resume:  # a resumed session keeps the name the owner knows it by
+            args += ["--name", title]
+        args += ["--permission-mode", PERMISSION_MODES[mode]]
         args += ["--settings", self.settings(mode), "--disallowedTools", ",".join(SCREEN_ONLY_TOOLS)]
         args += ["--append-system-prompt", VOICE_INSTRUCTIONS.format(mode_note=MODE_NOTES[mode])]
         if self._model:

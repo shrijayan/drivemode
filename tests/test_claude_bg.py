@@ -152,6 +152,15 @@ async def test_resuming_a_running_session_says_it_continued_a_copy(tmp_path):
     assert "continued a copy" in session.note
 
 
+async def test_a_resumed_session_keeps_its_name(tmp_path):
+    backend, fake = make()
+    session = await backend.open_session(cwd=tmp_path, mode=AccessMode.ASK, ask_permission=ask_yes, resume="21b503b4")
+    await asyncio.gather(session.run_turn("status?"), finish_with(backend, "ok"))
+    [launch] = fake.calls
+    assert "--name" not in launch
+    assert launch[launch.index("--resume") + 1] == "21b503b4"
+
+
 async def test_untrusted_folders_use_a_hidden_sdk_session(tmp_path):
     backend, fake = make(trusted=False)
     session = await backend.open_session(cwd=tmp_path, mode=AccessMode.ASK, ask_permission=ask_yes)
