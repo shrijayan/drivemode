@@ -205,7 +205,7 @@ def test_finish_copies_the_url_and_opens_the_connectors_page(monkeypatch, capsys
     monkeypatch.setattr(onboarding.webbrowser, "open", opened.append)
     monkeypatch.setattr(onboarding, "copy_to_clipboard", lambda text: copied.append(text) or True)
     onboarding.finish(f"https://{HOST}/mcp")
-    assert copied == [f"https://{HOST}/mcp"] and opened == [onboarding.CONNECTORS_PAGE]
+    assert copied == [f"https://{HOST}/mcp"] and opened == [onboarding.add_connector_link(f"https://{HOST}/mcp")]
     assert "(copied)" in capsys.readouterr().out
 
 
@@ -248,3 +248,11 @@ def test_launchd_reload_reports_a_lasting_failure(monkeypatch, tmp_path):
 
     with pytest.raises(ConfigError, match="launchctl failed"):
         service.install(tmp_path / "home", run=run, sleep=lambda s: None)
+
+
+def test_add_connector_link_prefills_name_and_encoded_url():
+    link = onboarding.add_connector_link("https://box.example/mcp")
+    assert link == (
+        "https://claude.ai/customize/connectors?modal=add-custom-connector"
+        "&connectorName=Handsfri&connectorUrl=https%3A%2F%2Fbox.example%2Fmcp"
+    )

@@ -7,6 +7,7 @@ import json
 import platform
 import shutil
 import subprocess
+import urllib.parse
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
@@ -25,7 +26,17 @@ from .tunnel import (
     tailscale_status,
 )
 
-CONNECTORS_PAGE = "https://claude.ai/settings/connectors"
+CONNECTOR_NAME = "Handsfri"
+
+
+def add_connector_link(public_url: str) -> str:
+    """claude.ai's documented link that opens "Add custom connector" with the name and URL filled in."""
+    query = urllib.parse.urlencode(
+        {"modal": "add-custom-connector", "connectorName": CONNECTOR_NAME, "connectorUrl": public_url}
+    )
+    return f"https://claude.ai/customize/connectors?{query}"
+
+
 MODE_LABELS = {
     AccessMode.ASK: "Ask by voice: reads are free, every command or edit is read out for your yes or no",
     AccessMode.READ_ONLY: "Read-only: reading and searching files only",
@@ -178,12 +189,16 @@ def choose_public_link(args: argparse.Namespace, ask: Prompter) -> tuple[Tunnel,
 def finish(public_url: str, interactive: bool = True) -> None:
     """Hand over the URL. Scripted runs (--yes) leave the clipboard and browser alone."""
     copied = interactive and copy_to_clipboard(public_url)
-    print("\nDone. Last step, in the Claude app:")
-    print(f"  1. Settings > Connectors > Add custom connector, paste {public_url}" + (" (copied)" if copied else ""))
+    print("\nDone. Last step, on the claude.ai page that opens (it reaches the Claude apps too):")
+    print(
+        f"  1. Add custom connector is filled in with {public_url}"
+        + (" (copied)" if copied else "")
+        + ": click Continue."
+    )
     print("  2. Click Connect, then type the 6-digit code that appears on this computer.")
     print("  3. Set the connector's tools to Always allow, so voice mode does not stop to confirm.")
     if interactive:
-        webbrowser.open(CONNECTORS_PAGE)
+        webbrowser.open(add_connector_link(public_url))
 
 
 def copy_to_clipboard(text: str) -> bool:

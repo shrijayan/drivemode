@@ -60,8 +60,9 @@ Already have uv? `uv tool install git+https://github.com/shrijayan/handsfri && h
 
 ## Connect the Claude app
 
-1. On claude.ai open **Settings > Connectors > Add custom connector**, paste the connector URL and
-   click **Add**, then **Connect**.
+1. Setup opens claude.ai's **Add custom connector** with the name and URL already filled in; click
+   **Continue**, then **Connect**. (By hand: **Customize > Connectors > Add custom connector**.) A
+   connector added on claude.ai also appears in the Claude desktop and mobile apps.
 2. A page asks for a 6-digit code. It appears as a desktop notification (and in
    `handsfri logs`). Type it in. The app stays signed in from then on.
 3. In a chat, turn the connector on. On its settings page, set the tools to **Always allow** so voice
