@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/shrijayan/handsfri/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+
+### Features
+
+* settings menu, update notice to the voice app, connector named Claude Code MCP; fix npx on a fresh machine ([4beec37](https://github.com/shrijayan/handsfri/commit/4beec3732cf74cbfba9d84eb78836f071ba7a248))
+
+
+### Bug Fixes
+
+* every start_task result tells the voice app to send follow-ups with reply_to_task ([6222898](https://github.com/shrijayan/handsfri/commit/622289895532ca3ca483518c05e39bb77c5a21ae))
+
 ## [0.2.0](https://github.com/shrijayan/handsfri/compare/v0.1.0...v0.2.0) (2026-11-29)
 
 
