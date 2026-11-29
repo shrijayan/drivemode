@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handsfri: talk to Claude Code while you drive</title>
+<meta name="description" content="Use the Claude app's voice mode to run Claude Code on your computer, hands-free. Approve commands by voice. Free and open source.">
+<meta property="og:title" content="Handsfri">
+<meta property="og:description" content="Talk to Claude Code on your computer from the Claude app's voice mode, hands-free.">
+<meta property="og:url" content="https://shrijayan.github.io/handsfri/">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2300664F'/%3E%3Crect x='2.5' y='2.5' width='27' height='27' rx='5' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M10 9v14M22 9v14M10 16h12' stroke='white' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sign: #00664f;
+    --sign-deep: #00523f;
+    --on-sign: #ffffff;
+    --lane: #f4c20d;
+    --paper: #f5f7f4;
+    --ink: #15231e;
+    --muted: #4e5f58;
+    --line: #d3dcd7;
+    --code-bg: #e8eee9;
+    --font: "Overpass", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Overpass Mono", ui-monospace, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --sign: #0b5c48;
+      --sign-deep: #08483a;
+      --paper: #0f1a16;
+      --ink: #e4ece8;
+      --muted: #a3b4ad;
+      --line: #2a3a34;
+      --code-bg: #18261f;
+      color-scheme: dark;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 1.125rem;
+    line-height: 1.55;
+  }
+  a { color: inherit; text-underline-offset: 0.18em; }
+  a:focus-visible, button:focus-visible {
+    outline: 3px solid var(--lane);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  code { font-family: var(--mono); font-size: 0.92em; }
+
+  .wrap { max-width: 68rem; margin: 0 auto; padding-inline: 1.25rem; }
+
+  /* Hero */
+  .hero { background: var(--sign); color: var(--on-sign); }
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-block: 1.1rem;
+    font-weight: 600;
+  }
+  .wordmark { font-weight: 800; font-size: 1.25rem; text-decoration: none; }
+  .topbar nav { display: flex; gap: 1.5rem; }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 3rem;
+    align-items: center;
+    padding-block: 2.5rem 4rem;
+  }
+  .sign-panel {
+    border: 4px solid var(--on-sign);
+    border-radius: 1.25rem;
+    padding: 2rem 2.25rem 2.25rem;
+  }
+  h1 {
+    margin: 0;
+    font-weight: 800;
+    font-size: clamp(2.4rem, 5.6vw, 4.25rem);
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+  }
+  .lede { margin: 1.25rem 0 0; font-size: 1.2rem; max-width: 34rem; }
+
+  .road { height: 6px; background: repeating-linear-gradient(90deg, var(--lane) 0 3rem, transparent 3rem 5rem); background-color: var(--sign-deep); }
+
+  /* Spoken exchange */
+  .talk { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+  .talk li {
+    padding: 0.85rem 1.1rem;
+    border-radius: 0.9rem;
+    max-width: 92%;
+  }
+  .talk .you { background: var(--on-sign); color: #15231e; justify-self: end; border-bottom-right-radius: 0.25rem; }
+  .talk .claude { background: var(--sign-deep); border: 1px solid rgba(255,255,255,.28); border-bottom-left-radius: 0.25rem; }
+  .talk b { display: block; font-size: 0.85rem; font-weight: 600; opacity: 0.75; }
+  .talk code { background: rgba(255,255,255,.14); padding: 0.05em 0.3em; border-radius: 4px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .talk li { opacity: 0; transform: translateY(6px); animation: said 0.45s ease-out forwards; }
+    .talk li:nth-child(1) { animation-delay: 0.3s; }
+    .talk li:nth-child(2) { animation-delay: 1.3s; }
+    .talk li:nth-child(3) { animation-delay: 2.5s; }
+    .talk li:nth-child(4) { animation-delay: 3.4s; }
+    @keyframes said { to { opacity: 1; transform: none; } }
+  }
+
+  /* Sections */
+  main section { padding-block: 4rem 0; }
+  main section:last-of-type { padding-block-end: 4.5rem; }
+  h2 { font-size: 2rem; font-weight: 800; line-height: 1.15; margin: 0 0 1.25rem; letter-spacing: -0.01em; }
+  h3 { font-size: 1.2rem; font-weight: 800; margin: 0 0 0.35rem; }
+  p { margin: 0 0 1rem; }
+  .note { color: var(--muted); font-size: 1rem; }
+
+  /* Install */
+  .tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+  .tabs button {
+    font: inherit; font-size: 1rem; font-weight: 600;
+    background: none; color: var(--muted);
+    border: 0; border-bottom: 3px solid transparent;
+    padding: 0.5rem 0.9rem; cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--sign); }
+  .command {
+    display: flex; align-items: center; gap: 1rem;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+    padding: 0.9rem 0.9rem 0.9rem 1.1rem;
+    margin-block: 0.5rem 1rem;
+  }
+  .command pre { margin: 0; flex: 1; overflow-x: auto; font-family: var(--mono); font-size: 0.95rem; }
+  .copy {
+    font: inherit; font-size: 0.95rem; font-weight: 600;
+    background: var(--sign); color: var(--on-sign);
+    border: 0; border-radius: 0.45rem;
+    padding: 0.5rem 1rem; cursor: pointer; flex: none;
+  }
+  .copy:hover { background: var(--sign-deep); }
+
+  /* Steps: a real sequence */
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; counter-reset: step; }
+  .steps li { counter-increment: step; padding-top: 0.9rem; border-top: 3px solid var(--sign); }
+  .steps li::before { content: counter(step); display: block; font-weight: 800; font-size: 2.2rem; line-height: 1; color: var(--sign); margin-bottom: 0.6rem; }
+  @media (prefers-color-scheme: dark) { .steps li::before { color: var(--lane); } .steps li { border-top-color: var(--lane); } }
+  .steps p { color: var(--muted); font-size: 1.02rem; }
+
+  .phrases { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; max-width: 46rem; }
+  .phrases li { font-size: 1.3rem; font-weight: 600; padding-left: 1rem; border-left: 4px solid var(--lane); }
+  .phrases span { display: block; font-size: 1rem; font-weight: 400; color: var(--muted); }
+
+  .modes { display: grid; grid-template-columns: max-content 1fr; gap: 0.75rem 1.5rem; margin: 0 0 1.25rem; max-width: 48rem; }
+  .modes dt { font-family: var(--mono); font-weight: 600; }
+  .modes dd { margin: 0; }
+
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3rem; }
+
+  footer { border-top: 1px solid var(--line); padding-block: 1.5rem 2rem; color: var(--muted); font-size: 1rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; justify-content: space-between; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+
+  @media (max-width: 860px) {
+    .hero-grid, .two { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
+    .steps { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+    .sign-panel { padding: 1.5rem; }
+  }
+  @media (max-width: 480px) {
+    .topbar nav a:not(:last-child) { display: none; }
+    .command { flex-direction: column; align-items: stretch; }
+    .modes { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+    .modes dd { margin-bottom: 0.6rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="topbar">
+      <a class="wordmark" href="./">Handsfri</a>
+      <nav>
+        <a href="https://github.com/shrijayan/handsfri/tree/main/docs">Docs</a>
+        <a href="https://github.com/shrijayan/handsfri">GitHub</a>
+      </nav>
+    </div>
+    <div class="hero-grid">
+      <div class="sign-panel">
+        <h1>Talk to Claude Code while you drive.</h1>
+        <p class="lede">Speak to the Claude app. Claude Code does the work on your computer, and asks you out loud before it changes anything.</p>
+      </div>
+      <ol class="talk" aria-label="Example conversation">
+        <li class="you"><b>You</b>In speaking claw, run the tests.</li>
+        <li class="claude"><b>Claude</b>Claude Code wants to run <code>uv run pytest</code> in speaking-claw. Okay?</li>
+        <li class="you"><b>You</b>Yes, go ahead.</li>
+        <li class="claude"><b>Claude</b>Done. All the tests passed.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="road" aria-hidden="true"></div>
+</header>
+
+<main class="wrap">
+
+  <section id="install" aria-labelledby="install-title">
+    <h2 id="install-title">Install in one line</h2>
+    <div class="tabs" role="tablist" aria-label="Your computer">
+      <button role="tab" id="tab-unix" aria-selected="true" aria-controls="cmd" data-cmd="curl -fsSL https://raw.githubusercontent.com/shrijayan/handsfri/main/install.sh | sh">macOS and Linux</button>
+      <button role="tab" id="tab-win" aria-selected="false" aria-controls="cmd" tabindex="-1" data-cmd="irm https://raw.githubusercontent.com/shrijayan/handsfri/main/install.ps1 | iex">Windows</button>
+      <button role="tab" id="tab-npx" aria-selected="false" aria-controls="cmd" tabindex="-1" data-cmd="npx handsfri">Node.js</button>
+    </div>
+    <div class="command" id="cmd" role="tabpanel" aria-labelledby="tab-unix">
+      <pre><code id="cmd-text">curl -fsSL https://raw.githubusercontent.com/shrijayan/handsfri/main/install.sh | sh</code></pre>
+      <button class="copy" type="button" id="copy">Copy</button>
+    </div>
+    <p class="note">Paste it into a terminal. You need Claude Code and a Claude plan with custom connectors (the Free plan allows one). Setup installs everything else.</p>
+  </section>
+
+  <section aria-labelledby="steps-title">
+    <h2 id="steps-title">Ready in three steps</h2>
+    <ol class="steps">
+      <li>
+        <h3>Run the installer</h3>
+        <p>Setup checks that Claude Code is signed in, gives your computer a fixed https link with Tailscale (free), and starts the bridge every time you log in.</p>
+      </li>
+      <li>
+        <h3>Connect the Claude app</h3>
+        <p>claude.ai opens with the connector already filled in. Click Connect and type the 6-digit code that pops up on your computer.</p>
+      </li>
+      <li>
+        <h3>Start talking</h3>
+        <p>Open voice mode on your phone, turn on the Handsfri connector and ask. Set its tools to Always allow so voice mode doesn't stop to confirm.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="say-title">
+    <h2 id="say-title">Things you can say</h2>
+    <ul class="phrases">
+      <li>"What is the finance platform session doing?"<span>Finds sessions you started in your terminal, too.</span></li>
+      <li>"Clone my health repo, then tell me when it's ready."<span>Uses your own GitHub login and tools.</span></li>
+      <li>"In the website, fix the broken link. And in the API, run the tests."<span>Several projects can run at once.</span></li>
+      <li>"Anything new?"<span>Results and questions from every running task.</span></li>
+    </ul>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2 id="control-title">You stay in control</h2>
+      <dl class="modes">
+        <dt>ask</dt><dd>The default. Claude Code reads freely, and asks you out loud before every command or edit.</dd>
+        <dt>read-only</dt><dd>It can only read and search.</dd>
+        <dt>full</dt><dd>It does everything without asking.</dd>
+      </dl>
+      <p class="note">Switch any time with <code>handsfri mode</code>. Only an app you approved with the 6-digit code can connect. <a href="https://github.com/shrijayan/handsfri/blob/main/SECURITY.md">Security details</a></p>
+    </div>
+    <div>
+      <h2 id="same-title">The same Claude Code as your terminal</h2>
+      <p>Every voice task is a real Claude Code session on your computer, with your files, settings, MCP servers and skills.</p>
+      <p>Back at your desk, open it with <code>claude --resume</code> and carry on where your voice left off.</p>
+      <p class="note">Works in the Claude app on web, desktop, iPhone and Android. ChatGPT works in typed chat on chatgpt.com.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Handsfri is free and open source, under the MIT license.</span>
+    <nav>
+      <a href="https://github.com/shrijayan/handsfri">Source on GitHub</a>
+      <a href="https://github.com/shrijayan/handsfri/blob/main/docs/index.md">Docs</a>
+      <a href="https://github.com/shrijayan/handsfri/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panel = document.getElementById('cmd');
+  const cmdText = document.getElementById('cmd-text');
+  const copyBtn = document.getElementById('copy');
+
+  function select(tab) {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+    }
+    panel.setAttribute('aria-labelledby', tab.id);
+    cmdText.textContent = tab.dataset.cmd;
+    copyBtn.textContent = 'Copy';
+  }
+
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+
+  if (/Win/.test(navigator.platform)) select(document.getElementById('tab-win'));
+
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(cmdText.textContent);
+      copyBtn.textContent = 'Copied';
+    } catch {
+      getSelection().selectAllChildren(cmdText);
+      copyBtn.textContent = 'Press Ctrl+C';
+    }
+  });
+</script>
+</body>
+</html>
