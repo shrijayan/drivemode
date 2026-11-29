@@ -1,0 +1,27 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Security problems go to **Security > Report a vulnerability**, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: Output of `handsfree logs`. Remove tokens and private paths first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: OS, version from `uv tool list`, `claude --version`, voice app.
+    validations:
+      required: true
