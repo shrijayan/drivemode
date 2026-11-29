@@ -39,6 +39,9 @@ curl -fsSL https://raw.githubusercontent.com/shrijayan/handsfri/main/install.sh 
 irm https://raw.githubusercontent.com/shrijayan/handsfri/main/install.ps1 | iex
 ```
 
+If you have Node.js, `npx handsfri` does the same: it runs the installer above the first time and
+the installed `handsfri` after that.
+
 The installer adds [uv](https://docs.astral.sh/uv/) if needed, installs the bridge and starts the
 guided setup:
 

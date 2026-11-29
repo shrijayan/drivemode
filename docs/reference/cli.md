@@ -13,6 +13,11 @@ uv if missing, run `uv tool install handsfri` (override the source with
 `HANDSFRI_PACKAGE`, for example a git URL or a local folder), then start `setup` reading
 from the terminal.
 
+The npm package in [npm/](../../npm) bundles both installers (copied in at `npm pack`). Its
+`handsfri` command runs the uv-installed `handsfri` with the same arguments, or the bundled
+installer when that is missing. npm and PyPI releases share one version: the release workflow
+refuses a tag that does not match both `pyproject.toml` and `npm/package.json`.
+
 ## Commands
 
 | Command | Effect |

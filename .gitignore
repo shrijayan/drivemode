@@ -4,3 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .claude/
+npm/install.sh
+npm/install.ps1
+npm/*.tgz
+npm/node_modules/

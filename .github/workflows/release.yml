@@ -18,8 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - name: Check the tag matches the version in pyproject.toml
-        run: test "v$(uv version --short)" = "$GITHUB_REF_NAME"
+      - name: Check the tag matches the Python and npm versions
+        run: |
+          test "v$(uv version --short)" = "$GITHUB_REF_NAME"
+          test "v$(node -p 'require("./npm/package.json").version')" = "$GITHUB_REF_NAME"
       - run: uv sync --locked
       - run: uv run pytest
       - run: uv build
@@ -27,3 +29,22 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  npm:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # npm trusted publishing; no API token is stored
+      contents: read
+    defaults:
+      run:
+        working-directory: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@11.6.2 # trusted publishing needs npm 11.5.1 or later
+      - run: npm test
+      - run: npm publish --access public
