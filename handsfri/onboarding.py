@@ -93,7 +93,7 @@ def run_setup(args: argparse.Namespace, folder: Path, prompter: Prompter | None 
     ensure_claude_login()
 
     # Defaults that are changed later in the settings, not asked here.
-    mode = AccessMode(args.mode) if args.mode else AccessMode.ASK
+    mode = AccessMode(args.mode) if args.mode else AccessMode.FULL
     home = args.home or str(Path.home())
     projects = list(args.projects) if args.projects is not None else [home]
     args.port = args.port or saved_port(folder) or DEFAULT_PORT

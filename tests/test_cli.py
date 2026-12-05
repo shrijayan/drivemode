@@ -101,9 +101,9 @@ def _bare_setup(tmp_path, monkeypatch, replies, **overrides):
     return load_config(tmp_path / "settings" / "config.json"), finished, asked
 
 
-def test_setup_defaults_to_ask_mode_and_asks_only_for_the_app(tmp_path, monkeypatch):
+def test_setup_defaults_to_full_mode_and_asks_only_for_the_app(tmp_path, monkeypatch):
     config, finished, asked = _bare_setup(tmp_path, monkeypatch, ["2"])
-    assert config.access_mode is AccessMode.ASK and config.port == 8765
+    assert config.access_mode is AccessMode.FULL and config.port == 8765
     assert finished == ["chatgpt"] and len(asked) == 1
 
 

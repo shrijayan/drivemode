@@ -84,7 +84,7 @@ kept in `version.json`). Turn it off with
    the URL and authentication **OAuth**, and signs in with the 6-digit code (paid ChatGPT plan,
    typed chat on chatgpt.com only).
 
-The access mode defaults to `ask` (`--mode` overrides it). A re-run keeps the saved port unless
+The access mode defaults to `full` (`--mode` overrides it). A re-run keeps the saved port unless
 `--port` is given. Setup asks no folder questions: Claude Code starts in the home folder, and spoken project names
 are searched under it (`--home` and `--projects` override both).
 

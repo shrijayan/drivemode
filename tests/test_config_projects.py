@@ -20,7 +20,7 @@ URL = "https://laptop.tail1234.ts.net/mcp"
 
 def test_defaults_and_round_trip(tmp_path):
     config = config_from_dict({"public_url": URL, "project_roots": [str(tmp_path)]})
-    assert config.access_mode is AccessMode.ASK
+    assert config.access_mode is AccessMode.FULL
     assert config.use_claude_settings is True
     assert config.allowed_redirect_hosts == ("claude.ai", "chatgpt.com", "localhost", "127.0.0.1")
     assert config.issuer_url == "https://laptop.tail1234.ts.net"

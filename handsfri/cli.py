@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> None:
     setup = commands.add_parser(
         "setup", help="guided setup: Claude Code, public link, start at login, connect your voice app"
     )
-    setup.add_argument("--mode", choices=[str(m) for m in AccessMode], help="access mode (default: ask)")
+    setup.add_argument("--mode", choices=[str(m) for m in AccessMode], help="access mode (default: full)")
     setup.add_argument("--app", choices=["claude", "chatgpt"], help="voice app to connect (default: ask)")
     setup.add_argument("--tunnel", choices=[str(t) for t in Tunnel])
     setup.add_argument("--public-url", help="with --tunnel ngrok or none: the https address, ending in /mcp")
