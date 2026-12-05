@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/shrijayan/handsfri/compare/v0.4.0...v0.5.0) (2026-12-05)
+
+
+### Features
+
+* follow-ups reach a working task mid-turn, sessions continue in place, no more endless 'still working' ([#10](https://github.com/shrijayan/handsfri/issues/10)) ([4feb38a](https://github.com/shrijayan/handsfri/commit/4feb38a4de847832f8f19c957c40d00597b97fd2))
+
 ## [0.4.0](https://github.com/shrijayan/handsfri/compare/v0.3.0...v0.4.0) (2026-12-05)
 
 
