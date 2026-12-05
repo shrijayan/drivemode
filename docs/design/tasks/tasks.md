@@ -9,7 +9,9 @@ claude.ai cancelled tool calls at about 29 seconds in testing (its docs say 240)
 returns within `reply_within_seconds` (default 20, max 25). Each request becomes a **task** that runs
 as an asyncio task; the tool waits up to the limit and then answers "still working". Cancelling the
 tool call does not cancel the task. `check_tasks` collects the result later and itself waits up to
-the limit for news, so a voice assistant can poll cheaply.
+the limit for news, so a voice assistant can poll cheaply. Every "still working" answer ends with
+`KEEP_WAITING`, which tells the assistant to call `check_tasks` again at once and to answer the user
+in between if they speak; the server instructions say the same.
 
 ## One task, one agent session
 

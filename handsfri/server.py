@@ -44,8 +44,10 @@ across all their projects. Several tasks can run at once.
 - reply_to_task: every follow-up, correction or extra detail about a task from this conversation, even \
 while it is still working (it reaches the same session when the current step ends). Never start a \
 second task for the same work.
-- Tool calls return within about 20 seconds. If a task is still working, tell the user briefly and \
-carry on with them; call check_tasks when they ask for news or when you are idle.
+- Tool calls return within about 20 seconds. If a task is still working, tell the user once, \
+briefly, then keep calling check_tasks to wait for it, silently, until it finishes or asks a \
+question; then tell the user right away. If the user speaks while you wait, answer them, then go \
+back to waiting. Stop waiting only when no task is running.
 - When a task needs a yes or no, read the request to the user and call approve_task with their answer.
 - find_sessions: when the user asks about work they started earlier (also in their terminal), \
 what a session was doing or what it asked. To continue one, call start_task with its session ID.
@@ -219,7 +221,8 @@ def build_server(
     ) -> str:
         """Hear what is new: finished results, questions that need a yes or no, and what is still working.
 
-        Waits up to about 20 seconds for news when nothing has changed yet.
+        Waits up to about 20 seconds for news when nothing has changed yet. While a task is still
+        working, call it again to keep waiting.
         """
         try:
             return note(await manager.check(task_id))

@@ -23,6 +23,10 @@ log = logging.getLogger(__name__)
 SWEEP_INTERVAL_SECONDS = 60
 MAX_KEPT_TASKS = 50
 OUTSIDE_CHANGE_MARGIN_SECONDS = 10
+KEEP_WAITING = (
+    "After passing on any news above, call check_tasks again now to keep waiting, without saying more. "
+    "If the user speaks, answer them first, then go back to waiting."
+)
 
 
 class TaskError(Exception):
@@ -160,7 +164,9 @@ class TaskManager:
         if not self._news() and any(t.state is State.WORKING for t in self._tasks.values()):
             await self._wait_for_change(self._reply_within)
         lines = [self._deliver(t) for t in self._news()]
-        lines += [self._still_working(t) for t in self._tasks.values() if t.state is State.WORKING]
+        working = [self._still_working(t) for t in self._tasks.values() if t.state is State.WORKING]
+        if working:
+            lines += [*working, KEEP_WAITING]
         return "\n".join(lines) if lines else "No tasks are running and there is nothing new."
 
     async def stop(self, task_id: int) -> str:
@@ -264,7 +270,7 @@ class TaskManager:
         while task.state is State.WORKING:
             remaining = deadline - self._clock()
             if remaining <= 0:
-                return self._still_working(task) + " Call check_tasks to get the result."
+                return f"{self._still_working(task)} {KEEP_WAITING}"
             await self._wait_for_change(remaining)
         return self._deliver(task)
 

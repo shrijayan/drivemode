@@ -45,8 +45,9 @@ Not in scope yet (roadmap, in order):
 5. More voice apps (ChatGPT: add `chatgpt.com` to `allowed_redirect_hosts` and test) and more agents
    (Codex, Cursor, Antigravity, Gemini), most likely through one ACP (Agent Client Protocol) backend.
 
-Known limit: voice apps cannot be pushed to. The user asks "anything new?" and `check_tasks` waits
-up to 20 seconds for news.
+Known limit: voice apps cannot be pushed to. While a task is working, the voice assistant is told
+to keep calling `check_tasks` (each call waits up to 20 seconds for news) and to speak the result
+as soon as it arrives, answering the user in between if they speak.
 
 ## Depends on
 

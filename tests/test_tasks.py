@@ -5,7 +5,7 @@ import time
 import pytest
 from conftest import HOME, make_manager, owner_only
 
-from handsfri.tasks import State, TaskError
+from handsfri.tasks import KEEP_WAITING, State, TaskError
 
 pytestmark = pytest.mark.anyio
 
@@ -23,6 +23,16 @@ async def test_slow_work_keeps_running_and_check_collects_it(backend):
     manager._reply_within = 1.0
     assert await manager.check() == "Task 1 (finance) is done: answer to slow:0.3"
     assert await manager.check() == "No tasks are running and there is nothing new."
+
+
+async def test_still_working_answers_tell_the_assistant_to_keep_waiting(backend):
+    manager = make_manager(backend, reply_within=0.1)
+    assert KEEP_WAITING in await manager.start("slow:0.5", "home", HOME)
+    assert (await manager.check()).endswith(KEEP_WAITING)
+    assert KEEP_WAITING in await manager.check(1)
+    manager._reply_within = 1.0
+    done = await manager.check()
+    assert done == "Task 1 (home) is done: answer to slow:0.5" and KEEP_WAITING not in done
 
 
 async def test_tasks_run_in_parallel(backend):
