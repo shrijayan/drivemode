@@ -20,9 +20,9 @@ def anyio_backend():
 class FakeSession:
     """Plays a script chosen by the message text."""
 
-    def __init__(self, backend, cwd, mode, ask_permission, resume, fork):
+    def __init__(self, backend, cwd, mode, ask_permission, resume, fork, take_messages=None):
         self.backend, self.cwd, self.mode, self.ask_permission = backend, cwd, mode, ask_permission
-        self.resume, self.fork = resume, fork
+        self.resume, self.fork, self.take_messages = resume, fork, take_messages
         self.session_id = resume if resume and not fork else None
         self.note = ""
         self.interrupts = 0
@@ -49,6 +49,15 @@ class FakeSession:
             await asyncio.sleep(0.05)
             question.cancel()  # the SDK cancels a permission callback the agent no longer needs
             await self.release.wait()
+        elif text.startswith("steps:"):  # takes in the user's news between steps, like the PreToolUse hook
+            heard = []
+            for _ in range(int(text.split(":")[1])):
+                await asyncio.sleep(0.05)
+                if news := self.take_messages():
+                    heard.append(news)
+            return f"heard={heard}"
+        elif text == "copied":  # a background session learns this only once launched, with a new ID
+            self.note, self.session_id = "I continued a copy.", f"sid-{next(_ids)}"
         elif text == "process died":
             raise AgentError("Claude Code stopped running. Start a new task.")
         elif text == "fail":
@@ -72,11 +81,15 @@ class FakeBackend:
         self.turns: list[str] = []
         self.listed: list[SessionInfo] = []
         self.changed_at: dict[str, float] = {}
+        self.own_idle: set[str] = set()  # sessions this backend can continue itself
 
-    async def open_session(self, *, cwd, mode, ask_permission, resume=None, fork=False):
-        session = FakeSession(self, cwd, mode, ask_permission, resume, fork)
+    async def open_session(self, *, cwd, mode, ask_permission, resume=None, fork=False, take_messages=None):
+        session = FakeSession(self, cwd, mode, ask_permission, resume, fork, take_messages)
         self.sessions.append(session)
         return session
+
+    async def continues_in_place(self, session_id):
+        return session_id in self.own_idle
 
     async def list_sessions(self, cwd, limit):
         return [s for s in self.listed if cwd is None or s.cwd == cwd][:limit]

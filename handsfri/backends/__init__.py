@@ -6,9 +6,9 @@ import logging
 from pathlib import Path
 
 from ..config import Config, ConfigError
-from .base import AgentError, AgentSession, AskPermission, Backend, SessionInfo
+from .base import AgentError, AgentSession, AskPermission, Backend, SessionInfo, TakeMessages
 
-__all__ = ["AgentError", "AgentSession", "AskPermission", "Backend", "SessionInfo", "create_backend"]
+__all__ = ["AgentError", "AgentSession", "AskPermission", "Backend", "SessionInfo", "TakeMessages", "create_backend"]
 
 log = logging.getLogger(__name__)
 

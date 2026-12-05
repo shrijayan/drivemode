@@ -17,8 +17,11 @@ in between if they speak; the server instructions say the same.
 
 Each `start_task` opens its own agent session (for Claude Code, its own process), started in the
 project folder. Tasks therefore run in parallel, also within one project. `reply_to_task` continues
-the same session with its context. A follow-up sent while the task is working is queued and passed
-on, as one message in order, when the current step ends; the task's answer is the last step's.
+the same session with its context. A follow-up sent while the task is working is queued and handed
+to the agent at its next step: the background backend adds it to the main agent's next tool call
+(PreToolUse `additionalContext`), so "make it six slides" lands while five are being made. What is
+still queued when the turn ends is passed on as one message, in order; the task's answer is the
+last turn's. Every report names the task by the topic `start_task` gave it: `Task N (place, "topic")`.
 While the task waits for a yes or no, `reply_to_task` is refused in favour of `approve_task`. `max_running_tasks` (default 6) caps how many work at once.
 
 ## Lifecycle
@@ -26,7 +29,7 @@ While the task waits for a yes or no, `reply_to_task` is refused in favour of `a
 ```mermaid
 stateDiagram-v2
     [*] --> working: start_task / reply_to_task
-    working --> working: reply_to_task (queued until the step ends)
+    working --> working: reply_to_task (taken in at the next step)
     working --> needs_approval: agent asks permission
     needs_approval --> working: approve_task
     working --> done

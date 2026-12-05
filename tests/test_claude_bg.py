@@ -52,12 +52,33 @@ class FakeSdk:
         return None
 
 
-def make(fake=None, trusted=True):
+def make(fake=None, trusted=True, jobs=None):
     fake = fake or FakeClaude()
     backend = BackgroundBackend(
-        claude="claude", fallback=FakeSdk(), hook="HOOK", runner=fake, trusted=lambda cwd: trusted
+        claude="claude",
+        fallback=FakeSdk(),
+        hook="HOOK",
+        runner=fake,
+        trusted=lambda cwd: trusted,
+        jobs_dir=jobs or Path("/nonexistent/claude-jobs"),
     )
     return backend, fake
+
+
+def write_job(jobs: Path, state: str, flags: list[str], session_id: str = SID) -> None:
+    """Claude Code's own record of a background session: its state and the flags it was started with."""
+    folder = jobs / session_id[:8]
+    folder.mkdir(parents=True)
+    data = {"sessionId": session_id, "state": state, "respawnFlags": flags}
+    (folder / "state.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+OUR_FLAGS = [
+    "--permission-mode",
+    "bypassPermissions",
+    "--settings",
+    json.dumps({"hooks": {"Stop": [{"command": "HOOK"}]}}),
+]
 
 
 async def ask_yes(prompt):
@@ -183,6 +204,68 @@ async def test_full_mode_takes_over_a_session_in_bypass_and_never_asks(tmp_path)
     assert launch[launch.index("--resume") + 1] == SID
     assert decision["hookSpecificOutput"]["permissionDecision"] == "allow"
     assert follow_up == ["claude", "--bg", "--resume", SID, "and again"]
+
+
+async def test_the_newer_copy_message_is_recognised(tmp_path):
+    copy = "note: background session 21b503b4 keeps its own saved options, so the flags you passed started a copy as c0dbf58e.\n"
+    backend, _ = make(FakeClaude(launch_output=copy + f"backgrounded · {SID[:8]}\n"))
+    session = await backend.open_session(cwd=tmp_path, mode=AccessMode.FULL, ask_permission=ask_yes, resume="21b503b4")
+    await asyncio.gather(session.run_turn("status?"), finish_with(backend, "ok"))
+    assert "continued a copy" in session.note
+
+
+async def test_an_idle_session_of_ours_is_continued_itself_without_flags(tmp_path):
+    write_job(tmp_path / "jobs", "done", OUR_FLAGS)
+    backend, fake = make(jobs=tmp_path / "jobs")
+    assert await backend.continues_in_place(SID)
+    session = await backend.open_session(
+        cwd=tmp_path, mode=AccessMode.FULL, ask_permission=ask_yes, resume=SID, fork=True
+    )
+    await asyncio.gather(session.run_turn("next slide"), finish_with(backend, "ok"))
+    assert fake.calls[:2] == [["claude", "stop", SID[:8]], ["claude", "--bg", "--resume", SID, "next slide"]]
+    assert session.session_id == SID and session.note == ""
+
+
+@pytest.mark.parametrize(
+    ("state", "flags"),
+    [("working", OUR_FLAGS), ("done", ["--permission-mode", "manual"])],
+    ids=["ours but busy", "not started by the bridge"],
+)
+async def test_other_sessions_are_launched_with_our_flags(tmp_path, state, flags):
+    write_job(tmp_path / "jobs", state, flags)
+    backend, fake = make(jobs=tmp_path / "jobs")
+    assert not await backend.continues_in_place(SID)
+    session = await backend.open_session(cwd=tmp_path, mode=AccessMode.FULL, ask_permission=ask_yes, resume=SID)
+    await asyncio.gather(session.run_turn("go on"), finish_with(backend, "ok"))
+    assert "--settings" in fake.calls[0] and fake.calls[0][fake.calls[0].index("--resume") + 1] == SID
+
+
+async def test_a_follow_up_is_handed_over_at_the_next_main_agent_step(tmp_path):
+    queue = ["make it six slides"]
+
+    def take():
+        if not queue:
+            return None
+        news, queue[:] = f"The user added: {queue[0]}", []
+        return news
+
+    backend, _ = make()
+    session = await backend.open_session(cwd=tmp_path, mode=AccessMode.FULL, ask_permission=ask_yes, take_messages=take)
+    tool = {"hook_event_name": "PreToolUse", "session_id": SID, "tool_name": "Bash", "tool_input": {"command": "ls"}}
+
+    async def steps():
+        await asyncio.sleep(0.05)
+        in_subagent = await backend.handle_hook({**tool, "agent_id": "a1"})
+        main = await backend.handle_hook(tool)
+        later = await backend.handle_hook(tool)
+        await finish_with(backend, "done", delay=0)
+        return in_subagent, main, later
+
+    _, (in_subagent, main, later) = await asyncio.gather(session.run_turn("make five slides"), steps())
+    assert "additionalContext" not in in_subagent["hookSpecificOutput"]
+    assert main["hookSpecificOutput"]["additionalContext"] == "The user added: make it six slides"
+    assert main["hookSpecificOutput"]["permissionDecision"] == "allow"
+    assert "additionalContext" not in later["hookSpecificOutput"]
 
 
 async def test_untrusted_folders_use_a_hidden_sdk_session(tmp_path):

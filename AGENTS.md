@@ -27,7 +27,8 @@ mode hand work to Claude Code on the owner's computer. Start with [README.md](RE
   and write so the CLI's `logout` and `token` reach a running bridge.
 - Default backend is `claude_bg.py`: real `claude --bg` sessions with bridge hooks in `--settings`.
   A follow-up must `claude stop` first and resume **without flags** (flags or no stop start a copy;
-  verified live). `/hooks` requires the per-start secret from `hook.json` (the tunnel exposes the
+  verified live). A follow-up sent while a task works goes in as `additionalContext` of the next
+  main-agent PreToolUse (never a subagent's: those carry `agent_id`); what is left is sent after the turn. `/hooks` requires the per-start secret from `hook.json` (the tunnel exposes the
   path). When the bridge is down the hook denies PreToolUse. Request text is neutralised
   (`spoken_text`). Untrusted folders fall back to the SDK backend.
 - Access modes (SDK backend; the background backend decides the same way in its PreToolUse hook): `full` = `bypassPermissions`; `read-only` = only Read/Grep/Glob with `dontAsk` and no
@@ -38,7 +39,9 @@ mode hand work to Claude Code on the owner's computer. Start with [README.md](RE
 - `AskUserQuestion` and `ExitPlanMode` are disallowed: nobody is at the screen. Claude asks in its
   answer text instead.
 - A session active in the last 10 minutes is continued as a fork (it may be open in a terminal);
-  older ones are resumed in place.
+  older ones are resumed in place. Exception, checked first: a background session the bridge started
+  (its hook command in `respawnFlags` of Claude Code's `jobs/<id>/state.json`) that is not working is
+  stopped and resumed in place without flags.
 - Sign-in: `BuiltInAuth` is the only way to a token. Redirects only to `allowed_redirect_hosts`
   (https, or http for localhost). Tokens are stored as SHA-256 hashes in a 0600 file. After
   `MAX_FAILED_CODES` wrong codes, sign-in locks until restart. App names are HTML-escaped on the

@@ -30,7 +30,7 @@ from claude_agent_sdk import (
 
 from ..config import AccessMode
 from ..session_search import Candidate, rank
-from .base import AgentError, AgentSession, AskPermission, SessionInfo
+from .base import AgentError, AgentSession, AskPermission, SessionInfo, TakeMessages
 
 log = logging.getLogger(__name__)
 # Intended: Read, Grep and Glob are free in ask mode; every other tool reaches can_use_tool via the hook.
@@ -246,6 +246,7 @@ class ClaudeBackend:
         ask_permission: AskPermission,
         resume: str | None = None,
         fork: bool = False,
+        take_messages: TakeMessages | None = None,  # unused: queued messages go in after the turn
     ) -> AgentSession:
         started = time.monotonic()
         options = build_options(cwd, mode, self._model, ask_permission, resume, fork, self._use_claude_settings)
@@ -267,6 +268,9 @@ class ClaudeBackend:
         how = f"{'forking' if fork else 'resuming'} {resume}" if resume else "new"
         log.info("Started Claude Code in %s (%s mode, %s) in %.1fs", cwd, mode, how, time.monotonic() - started)
         return ClaudeSession(client, self._cleanup_timeout, None if fork else resume, cwd=cwd, name_it=resume is None)
+
+    async def continues_in_place(self, session_id: str) -> bool:
+        return False
 
     async def list_sessions(self, cwd: Path | None, limit: int) -> list[SessionInfo]:
         return await asyncio.to_thread(read_sessions, cwd, limit)

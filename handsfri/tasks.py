@@ -53,6 +53,7 @@ class Task:
     cwd: Path
     request: str
     started_at: float
+    topic: str = ""  # a few words the user knows the task by ("CEO deck"), said in every report
     resume: str | None = None
     fork: bool = False
     intro: str = ""  # said once, before the first result ("Continuing your session ...")
@@ -63,7 +64,8 @@ class Task:
     last_active_wall: float = 0.0  # seconds since the epoch, comparable with transcript times
     session: AgentSession | None = None
     runner: asyncio.Task[None] | None = None
-    # Follow-ups sent while the agent was working; passed on, in order, when its current step ends.
+    # Follow-ups sent while the agent was working: handed to it at its next step if the backend can,
+    # otherwise passed on, in order, when its turn ends.
     queued: list[str] = field(default_factory=list)
     # Questions waiting for a yes or no, oldest first; the agent can ask several at once.
     approvals: list[tuple[str, asyncio.Future[bool]]] = field(default_factory=list, repr=False)
@@ -106,6 +108,7 @@ class TaskManager:
         resume: str | None = None,
         fork: bool = False,
         intro: str = "",
+        topic: str = "",
     ) -> str:
         if sum(t.state in ACTIVE for t in self._tasks.values()) >= self._max_running:
             raise TaskError(f"{self._max_running} tasks are already running. Wait for one to finish or stop one first.")
@@ -118,6 +121,7 @@ class TaskManager:
             cwd=cwd,
             request=request,
             started_at=now,
+            topic=" ".join(topic.split()),
             last_active=now,
             resume=resume,
             fork=fork,
@@ -137,7 +141,7 @@ class TaskManager:
             raise TaskError(f"Task {task.id} is waiting for a yes or no. Answer it with approve_task first.")
         if task.state is State.WORKING:
             task.queued.append(message)
-            log.info("Task %d follow-up queued until its current step ends: %r", task.id, message)
+            log.info("Task %d follow-up queued for its next step: %r", task.id, message)
             return await self._report_when_settled(task)
         if task.state in ENDED or (task.session is None and task.resume is None):
             raise TaskError(f"Task {task.id} has ended. Start a new task instead.")
@@ -215,10 +219,11 @@ class TaskManager:
                         ask_permission=lambda p: self._ask_user(task, p),
                         resume=task.resume,
                         fork=task.fork,
+                        take_messages=lambda: self._take_queued(task),
                     )
-                    if task.session.note:
-                        task.intro, task.fork = task.session.note, True
+                    self._adopt_note(task)
                 answer = await task.session.run_turn(text)
+                self._adopt_note(task)  # a background session learns it became a copy only once launched
                 while task.queued:
                     follow_ups, task.queued = task.queued, []
                     log.info("Task %d: passing on %d queued follow-up(s)", task.id, len(follow_ups))
@@ -276,7 +281,7 @@ class TaskManager:
 
     def _deliver(self, task: Task) -> str:
         task.delivered = True
-        label = f"{self._take_intro(task)}Task {task.id} ({task.place})"
+        label = f"{self._take_intro(task)}{_label(task)}"
         match task.state:
             case State.DONE:
                 return f"{label} is done: {task.outcome}"
@@ -290,12 +295,28 @@ class TaskManager:
     def _still_working(self, task: Task) -> str:
         seconds = self._clock() - task.started_at
         spent = f"{seconds / 60:.0f} minutes" if seconds >= 90 else f"{seconds:.0f} seconds"
-        return f"{self._take_intro(task)}Task {task.id} ({task.place}) is still working, {spent} so far."
+        return f"{self._take_intro(task)}{_label(task)} is still working, {spent} so far."
 
     @staticmethod
     def _take_intro(task: Task) -> str:
         intro, task.intro = task.intro, ""
         return f"{intro} " if intro else ""
+
+    @staticmethod
+    def _adopt_note(task: Task) -> None:
+        """A note from the backend (e.g. it continued a copy) is said once, before the next report."""
+        if task.session is not None and task.session.note:
+            task.intro, task.fork = task.session.note, True
+            task.session.note = ""
+
+    @staticmethod
+    def _take_queued(task: Task) -> str | None:
+        """Hands the agent, mid-turn, what the user said since; the rest is passed on when the turn ends."""
+        if not task.queued:
+            return None
+        follow_ups, task.queued = task.queued, []
+        log.info("Task %d: handed %d follow-up(s) to the agent while it works", task.id, len(follow_ups))
+        return _follow_up_text(follow_ups)
 
     def _news(self) -> list[Task]:
         """Unheard results, plus questions that are still waiting (repeated until answered)."""
@@ -333,6 +354,7 @@ class TaskManager:
             {
                 "id": t.id,
                 "place": t.place,
+                "topic": t.topic,
                 "cwd": str(t.cwd),
                 "state": str(t.state),
                 "request": t.request,
@@ -404,6 +426,12 @@ class TaskManager:
                 await self.close_idle_sessions()
             except Exception:
                 log.exception("Closing idle sessions failed")
+
+
+def _label(task: Task) -> str:
+    """How every report names a task, so tasks in the same folder are told apart by their topic."""
+    topic = f', "{task.topic}"' if task.topic else ""
+    return f"Task {task.id} ({task.place}{topic})"
 
 
 def _follow_up_text(messages: list[str]) -> str:

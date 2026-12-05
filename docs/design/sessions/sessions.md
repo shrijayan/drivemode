@@ -33,9 +33,10 @@ Without search words it lists the most recent sessions, of one project if named.
 
 | Last active | Action | Why |
 |---|---|---|
+| A background session the bridge started, not working right now, at any age | Continue it itself: `claude stop`, then resume without flags | It keeps its saved options, hooks included; passing flags would start a copy. Checked first. |
 | Within 10 minutes | Fork: a copy with a new ID | It may still be open in a terminal; two writers would interleave one transcript. |
 | Earlier | Resume in place | The terminal sees the voice turns on its next `claude --resume`. |
-| Still running (`claude --bg`), at any age | Copy, reported by Claude Code | Claude Code refuses a second writer; the reply says "still running in the background, so I continued a copy". |
+| Any other background session (working, or not started by the bridge), at any age | Copy, reported by Claude Code | A background session keeps its own saved options, so the bridge's flags start a copy; the reply says "Claude Code could not continue that session itself, so I continued a copy of it". |
 
 The first reply says which happened ("Continuing your earlier session …" or "… so I am continuing a
 copy of it"). A session already open in a bridge task is refused with a pointer to `reply_to_task`.
