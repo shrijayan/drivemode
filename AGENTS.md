@@ -28,7 +28,11 @@ mode hand work to Claude Code on the owner's computer. Start with [README.md](RE
 - Default backend is `claude_bg.py`: real `claude --bg` sessions with bridge hooks in `--settings`.
   A follow-up must `claude stop` first and resume **without flags** (flags or no stop start a copy;
   verified live). A follow-up sent while a task works goes in as `additionalContext` of the next
-  main-agent PreToolUse (never a subagent's: those carry `agent_id`); what is left is sent after the turn. `/hooks` requires the per-start secret from `hook.json` (the tunnel exposes the
+  main-agent PreToolUse (never a subagent's: those carry `agent_id`); what is left is sent after the turn.
+  A resume without flags that prints another session ID is a copy without the hooks: stop it and
+  relaunch with flags (seen live). A turn whose session is `done`/`stopped` twice without a Stop hook
+  fails; "still working" must mean a live turn.
+- `TaskManager` reloads `tasks.json` at start, so task numbers survive a self-update. `/hooks` requires the per-start secret from `hook.json` (the tunnel exposes the
   path). When the bridge is down the hook denies PreToolUse. Request text is neutralised
   (`spoken_text`). Untrusted folders fall back to the SDK backend.
 - Access modes (SDK backend; the background backend decides the same way in its PreToolUse hook): `full` = `bypassPermissions`; `read-only` = only Read/Grep/Glob with `dontAsk` and no

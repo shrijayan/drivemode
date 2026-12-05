@@ -268,6 +268,47 @@ async def test_a_follow_up_is_handed_over_at_the_next_main_agent_step(tmp_path):
     assert "additionalContext" not in later["hookSpecificOutput"]
 
 
+class SequenceClaude(FakeClaude):
+    """`claude --bg` prints the next of the given session IDs on each launch."""
+
+    def __init__(self, shorts, state="idle"):
+        super().__init__(state=state)
+        self.shorts = list(shorts)
+
+    async def __call__(self, args, cwd):
+        if args[1] == "--bg":
+            self.calls.append(args)
+            return 0, f"backgrounded · {self.shorts.pop(0)}\n"
+        return await super().__call__(args, cwd)
+
+
+async def test_a_follow_up_that_lands_in_a_copy_without_hooks_is_continued_with_them(tmp_path):
+    copy_id, ours_id = "8327aba8-0000-0000-0000-000000000000", "9999aaaa-0000-0000-0000-000000000000"
+    fake = SequenceClaude([SID[:8], copy_id[:8], ours_id[:8]])
+    backend, _ = make(fake)
+    session = await backend.open_session(cwd=tmp_path, mode=AccessMode.FULL, ask_permission=ask_yes)
+    await asyncio.gather(session.run_turn("make five slides"), finish_with(backend, "five"))
+
+    async def finish_in(session_id):
+        await asyncio.sleep(0.05)
+        stop = {"hook_event_name": "Stop", "session_id": session_id, "last_assistant_message": "six"}
+        return await backend.handle_hook(stop)
+
+    answer, _ = await asyncio.gather(session.run_turn("make it six"), finish_in(ours_id))
+    assert answer == "six" and "continued a copy" in session.note
+    assert ["claude", "stop", copy_id[:8]] in fake.calls  # the hookless copy is not left running
+    relaunch = [c for c in fake.calls if c[1] == "--bg"][-1]
+    assert "--settings" in relaunch and relaunch[relaunch.index("--resume") + 1] == SID
+
+
+async def test_a_session_that_ends_without_reaching_the_bridge_fails_the_turn(tmp_path, monkeypatch):
+    monkeypatch.setattr("handsfri.backends.claude_bg.WATCH_INTERVAL_SECONDS", 0.05)
+    backend, _ = make(FakeClaude(state="done"))
+    session = await backend.open_session(cwd=tmp_path, mode=AccessMode.FULL, ask_permission=ask_yes)
+    with pytest.raises(AgentError, match="answer never reached me"):
+        await asyncio.wait_for(session.run_turn("work"), 2)
+
+
 async def test_untrusted_folders_use_a_hidden_sdk_session(tmp_path):
     backend, fake = make(trusted=False)
     session = await backend.open_session(cwd=tmp_path, mode=AccessMode.ASK, ask_permission=ask_yes)

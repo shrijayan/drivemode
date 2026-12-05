@@ -54,6 +54,9 @@ stateDiagram-v2
   no) the turn is interrupted and drained, and the session is kept for a follow-up.
 - **Idle sessions** are closed after `idle_close_minutes` to free memory. The conversation stays on
   disk; a later `reply_to_task` resumes it.
+- **Restarts.** `tasks.json` is read back at start (after a self-update or a reboot): tasks keep
+  their numbers and topics, with no session open, and `reply_to_task` resumes the session. A task
+  that fails names the queued follow-ups it never passed on, so they can be sent again.
 - **Access mode** is read from the settings file for every new session, so `handsfri mode`
   (and later the tray) applies without a restart. Running sessions keep their mode.
 

@@ -47,6 +47,7 @@ COPY_NOTE = "Claude Code could not continue that session itself, so I continued 
 NOT_TRUSTED = "Workspace not trusted"
 REGISTRATION_WAIT_SECONDS = 15
 WATCH_INTERVAL_SECONDS = 10
+FINISHED_STATES = {"done", "stopped"}  # `claude agents` states of a session whose turn is over
 PERMISSION_MODES = {AccessMode.FULL: "bypassPermissions", AccessMode.ASK: "default", AccessMode.READ_ONLY: "default"}
 
 
@@ -273,14 +274,14 @@ class BackgroundSession:
             # One of ours, idle: it keeps its saved options and hooks, so it is continued itself, like a follow-up.
             await self._backend._runner([self._backend._claude, "stop", self._resume[:8]], self._cwd)
             self.session_id, self._fork = self._resume, False
-            await self._launch([self._backend._claude, "--bg", "--resume", self._resume, text])
+            await self._resume_without_flags(self._resume, text)
         elif self._short is None:
             title = SESSION_TITLE_PREFIX + " ".join(text.split())[:MAX_TITLE_CHARS]
             await self._launch(self._backend.launch_args(self._mode, title, text, self._resume, self._fork))
         else:
             # An idle background session must be stopped first, or Claude Code starts a copy.
             await self._backend._runner([self._backend._claude, "stop", self._short], self._cwd)
-            await self._launch([self._backend._claude, "--bg", "--resume", self.session_id or self._short, text])
+            await self._resume_without_flags(self.session_id or self._short, text)
         watcher = asyncio.create_task(self._watch())
         try:
             return await self._answer
@@ -328,6 +329,21 @@ class BackgroundSession:
         allowed = await self._ask(prompt)
         return allowed, "" if allowed else "The user said no. Do not try another way; say what you would need."
 
+    async def _resume_without_flags(self, session_id: str, text: str) -> None:
+        """Wake a session with its own saved options, the bridge's hooks among them.
+
+        If Claude Code starts a copy instead (seen live: the copy kept none of the hooks, so its answer never
+        came back), that copy is stopped and the session is continued with the bridge's flags.
+        """
+        expected = session_id[:8]
+        await self._launch([self._backend._claude, "--bg", "--resume", session_id, text])
+        if self._short == expected:
+            return
+        log.warning("Resuming %s started %s without the bridge's hooks; continuing with them", expected, self._short)
+        await self._backend._runner([self._backend._claude, "stop", str(self._short)], self._cwd)
+        await self._launch(self._backend.launch_args(self._mode, "", text, session_id, False))
+        self.note = COPY_NOTE
+
     async def _launch(self, args: list[str]) -> None:
         self._backend.launches += 1
         try:
@@ -351,15 +367,24 @@ class BackgroundSession:
         log.info("Background session %s running in %s (claude attach %s)", new_short, self._cwd, new_short)
 
     async def _watch(self) -> None:
-        """If the session dies without a Stop hook, fail the turn instead of waiting forever."""
+        """If the session fails, or ends without its Stop hook reaching the bridge, fail the turn instead of
+        saying "still working" forever. A finished state gets one more check, for a Stop hook still on its way."""
+        finished_checks = 0
         while True:
             await asyncio.sleep(WATCH_INTERVAL_SECONDS)
             state = await self._state()
-            if state == "failed" and self._answer is not None and not self._answer.done():
-                self._answer.set_exception(
-                    AgentError(f"Claude Code stopped with an error. See: claude logs {self._short}")
-                )
+            if self._answer is None or self._answer.done():
                 return
+            if state == "failed":
+                error = f"Claude Code stopped with an error. See: claude logs {self._short}"
+            else:
+                finished_checks = finished_checks + 1 if state in FINISHED_STATES else 0
+                if finished_checks < 2:
+                    continue
+                error = f"Claude Code finished, but its answer never reached me. See: claude logs {self._short}"
+            log.warning("Session %s: %s", self._short, error)
+            self._answer.set_exception(AgentError(error))
+            return
 
     async def _state(self) -> str | None:
         code, output = await self._backend._runner([self._backend._claude, "agents", "--json", "--all"], self._cwd)

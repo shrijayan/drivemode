@@ -58,6 +58,9 @@ class FakeSession:
             return f"heard={heard}"
         elif text == "copied":  # a background session learns this only once launched, with a new ID
             self.note, self.session_id = "I continued a copy.", f"sid-{next(_ids)}"
+        elif text.startswith("failafter:"):
+            await asyncio.sleep(float(text.split(":")[1]))
+            raise AgentError("Claude Code finished, but its answer never reached me.")
         elif text == "process died":
             raise AgentError("Claude Code stopped running. Start a new task.")
         elif text == "fail":
