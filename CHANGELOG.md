@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/shrijayan/handsfri/compare/v0.3.0...v0.4.0) (2026-12-05)
+
+
+### Features
+
+* full access by default, so voice tasks run Claude Code in bypass permissions mode ([#8](https://github.com/shrijayan/handsfri/issues/8)) ([441b13b](https://github.com/shrijayan/handsfri/commit/441b13bf7c85eeb46e50c65c909980a1ce58787d))
+
+
+### Bug Fixes
+
+* a git repository needs its own Claude Code trust before tasks run there as background sessions ([d237455](https://github.com/shrijayan/handsfri/commit/d23745580ca9bae34de0424f8989961d28c4ecb6))
+* resuming a session by voice no longer renames it in claude agents ([ee56ad3](https://github.com/shrijayan/handsfri/commit/ee56ad3b3e1183f69a9196b27fbd0777d3ca9080))
+* voice assistant keeps waiting for a running task and speaks its result when done ([#9](https://github.com/shrijayan/handsfri/issues/9)) ([2f6f94f](https://github.com/shrijayan/handsfri/commit/2f6f94fef1952af0ed22db1b1edbf4b080557faa))
+
 ## [0.3.0](https://github.com/shrijayan/handsfri/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 
