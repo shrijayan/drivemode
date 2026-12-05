@@ -40,10 +40,14 @@ MAX_HOOK_BYTES = 1_000_000
 INSTRUCTIONS = """\
 These tools run {agent} on the user's own computer, so you can act as their hands-free assistant \
 across all their projects. Several tasks can run at once.
-- start_task: new work about the user's computer, code or projects. Name the project if the user does.
-- reply_to_task: every follow-up, correction or extra detail about a task from this conversation, even \
-while it is still working (it reaches the same session when the current step ends). Never start a \
-second task for the same work.
+- start_task: new work about the user's computer, code or projects. Name the project if the user does, \
+and give the task a topic of a few words the user would call it by.
+- reply_to_task: every follow-up, correction or extra detail about a task from this conversation, \
+including one that continued an earlier session. Send it at once, even while the task is still \
+working: Claude Code takes it in at its next step, so never wait for the task to finish first. \
+Never start a second task for the same work.
+- When the user speaks about several tasks at once, split what they said and send each part to its \
+own task (reply_to_task for each, start_task for new work), all at once.
 - Tool calls return within about 20 seconds. If a task is still working, tell the user once, \
 briefly, then keep calling check_tasks to wait for it, silently, until it finishes or asks a \
 question; then tell the user right away. If the user speaks while you wait, answer them, then go \
@@ -51,7 +55,8 @@ back to waiting. Stop waiting only when no task is running.
 - When a task needs a yes or no, read the request to the user and call approve_task with their answer.
 - find_sessions: when the user asks about work they started earlier (also in their terminal), \
 what a session was doing or what it asked. To continue one, call start_task with its session ID.
-- Speak results naturally and briefly. Do not read out task IDs unless needed to tell tasks apart."""
+- Speak results naturally and briefly. Name each result by its task's topic, one task after \
+another, so the user knows which is which. Do not read out task IDs unless needed to tell tasks apart."""
 
 
 FOLLOW_UP_HINT = (
@@ -178,6 +183,10 @@ def build_server(
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
     async def start_task(
         request: Annotated[str, Field(description="What the user wants, as a clear, self-contained instruction.")],
+        topic: Annotated[
+            str,
+            Field(description="A few words the user would call this task by, e.g. 'CEO deck slides'.", max_length=60),
+        ],
         project: Annotated[
             str | None,
             Field(description="Project name as the user said it (e.g. 'finance platform') or a folder path."),
@@ -195,14 +204,17 @@ def build_server(
         working; collect it later with check_tasks.
         """
         text = validate_text(request, "request")
+        name = validate_text(topic, "topic")
         try:
             if session is None:
                 place, cwd = place_of(project)
-                return note(f"{await manager.start(text, place, cwd)}\n{FOLLOW_UP_HINT}")
+                return note(f"{await manager.start(text, place, cwd, topic=name)}\n{FOLLOW_UP_HINT}")
             info = await find_session(session)
             if info.cwd is None or not info.cwd.is_dir():
                 raise ToolError("That session's folder no longer exists.")
-            live = clock() - info.last_active < LIVE_SESSION_SECONDS
+            # A session this bridge runs and nothing is using right now is continued itself, not copied.
+            in_place = await backend.continues_in_place(info.id)
+            live = not in_place and clock() - info.last_active < LIVE_SESSION_SECONDS
             if live:
                 intro = (
                     f"The session '{info.title}' was active a moment ago and may still be open in a terminal, "
@@ -210,7 +222,9 @@ def build_server(
                 )
             else:
                 intro = f"Continuing your earlier session '{info.title}'."
-            result = await manager.start(text, info.cwd.name, info.cwd, resume=info.id, fork=live, intro=intro)
+            result = await manager.start(
+                text, info.cwd.name, info.cwd, resume=info.id, fork=live, intro=intro, topic=name
+            )
             return note(f"{result}\n{FOLLOW_UP_HINT}")
         except TaskError as error:
             raise ToolError(str(error)) from None
@@ -236,8 +250,9 @@ def build_server(
     ) -> str:
         """Continue a task in its own session: a follow-up, a correction or more detail from the user.
 
-        Works while the task is still working (the message is passed on when its current step ends) and
-        after it is done. For a yes or no to the task's question, use approve_task.
+        Send it at once, even while the task is still working: the agent takes it in at its next step
+        (or when its current answer ends), so never wait for the task to finish first. Also works after
+        the task is done. For a yes or no to the task's question, use approve_task.
         """
         try:
             return note(await manager.reply(task_id, validate_text(message, "message")))

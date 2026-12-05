@@ -184,12 +184,16 @@ async def test_sign_in_with_the_code_then_use_the_tools(tmp_path):
         ):
             names = {tool.name for tool in (await client.list_tools()).tools}
             assert names == {"start_task", "check_tasks", "reply_to_task", "approve_task", "stop_task", "find_sessions"}
-            answer = await client.call_tool("start_task", {"request": "  what is in my health repo?  "})
+            answer = await client.call_tool(
+                "start_task", {"request": "  what is in my health repo?  ", "topic": " health  repo "}
+            )
             text = answer.content[0].text
-            assert text.startswith("Task 1 (home) is done: answer to what is in my health repo?\n")
+            assert text.startswith('Task 1 (home, "health repo") is done: answer to what is in my health repo?\n')
             assert "reply_to_task" in text
-            empty = await client.call_tool("start_task", {"request": " "})
+            empty = await client.call_tool("start_task", {"request": " ", "topic": "x"})
             assert empty.is_error and "empty" in empty.content[0].text
+            untitled = await client.call_tool("start_task", {"request": "hi"})
+            assert untitled.is_error and "topic" in untitled.content[0].text
             missing = await client.call_tool("check_tasks", {"task_id": 7})
             assert missing.is_error and "no task 7" in missing.content[0].text
 
@@ -300,6 +304,7 @@ async def test_find_and_continue_an_earlier_session(tmp_path):
     backend.listed = [
         SessionInfo("aaaa1111-0000", "Finance platform", project, now - 3600, "Should I use Postgres or SQLite?"),
         SessionInfo("bbbb2222-0000", "Health notes", tmp_path, now - 30, "Done."),
+        SessionInfo("cccc3333-0000", "CEO deck", tmp_path, now - 30, "Done."),
     ]
     bridge = Bridge(tmp_path, backend)
     token = bridge.auth.create_personal_token()
@@ -313,17 +318,25 @@ async def test_find_and_continue_an_earlier_session(tmp_path):
             "Session aaaa1111: Finance platform (finance), active 60 minutes ago. "
             "Last it said: Should I use Postgres or SQLite?"
         )
-        resumed = (await client.call_tool("start_task", {"request": "Postgres", "session": "aaaa1111"})).content[0]
+
+        async def start(request, session):
+            return await client.call_tool("start_task", {"request": request, "topic": "db", "session": session})
+
+        resumed = (await start("Postgres", "aaaa1111")).content[0]
         assert resumed.text.startswith(
-            "Continuing your earlier session 'Finance platform'. Task 1 (finance) is done: answer to Postgres\n"
+            "Continuing your earlier session 'Finance platform'. Task 1 (finance, \"db\") is done: answer to Postgres\n"
         )
         assert backend.sessions[0].resume == "aaaa1111-0000" and not backend.sessions[0].fork
 
-        live = (await client.call_tool("start_task", {"request": "status?", "session": "bbbb"})).content[0].text
+        live = (await start("status?", "bbbb")).content[0].text
         assert "may still be open in a terminal, so I am continuing a copy" in live
         assert backend.sessions[1].fork
 
-        unknown = await client.call_tool("start_task", {"request": "x", "session": "zzzz"})
+        backend.own_idle.add("cccc3333-0000")  # one of the bridge's own, idle: continued itself
+        ours = (await start("next slide", "cccc")).content[0].text
+        assert ours.startswith("Continuing your earlier session 'CEO deck'.") and not backend.sessions[2].fork
+
+        unknown = await start("x", "zzzz")
         assert unknown.is_error and "no recent session" in unknown.content[0].text
 
 

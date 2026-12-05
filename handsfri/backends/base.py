@@ -13,6 +13,10 @@ from ..config import AccessMode
 # Receives one spoken sentence ("Claude Code wants to run: npm test") and returns the user's yes or no.
 AskPermission = Callable[[str], Awaitable[bool]]
 
+# Hands over, as one message, what the user said while the agent was working, and empties that queue.
+# Returns None when nothing is waiting. A backend that can reach a running turn calls it between steps.
+TakeMessages = Callable[[], str | None]
+
 
 class AgentError(Exception):
     """A turn failed; the message is short enough to be read aloud."""
@@ -55,8 +59,13 @@ class Backend(Protocol):
         ask_permission: AskPermission,
         resume: str | None = None,
         fork: bool = False,
+        take_messages: TakeMessages | None = None,
     ) -> AgentSession:
         """Start a conversation, or continue an existing one (resume); fork continues a copy of it."""
+        ...
+
+    async def continues_in_place(self, session_id: str) -> bool:
+        """True when this session can be continued itself, not as a copy, even if it was active a moment ago."""
         ...
 
     async def list_sessions(self, cwd: Path | None, limit: int) -> list[SessionInfo]:

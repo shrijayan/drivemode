@@ -35,6 +35,58 @@ async def test_still_working_answers_tell_the_assistant_to_keep_waiting(backend)
     assert done == "Task 1 (home) is done: answer to slow:0.5" and KEEP_WAITING not in done
 
 
+async def test_every_report_names_the_task_by_its_topic(backend):
+    manager = make_manager(backend, reply_within=0.1)
+    assert (
+        await manager.start("hello", "home", HOME, topic="  CEO   deck ")
+        == 'Task 1 (home, "CEO deck") is done: answer to hello'
+    )
+    assert 'Task 2 (home, "trust score") is still working' in await manager.start(
+        "slow:0.3", "home", HOME, topic="trust score"
+    )
+
+
+async def test_a_follow_up_reaches_the_agent_at_its_next_step_not_after_the_turn(backend):
+    manager = make_manager(backend, reply_within=0.05)
+    await manager.start("steps:6", "home", HOME, topic="slides")
+    await manager.reply(1, "make it six slides")
+    manager._reply_within = 2.0
+    done = await manager.check(1)
+    assert "The user added this while you were working:\\nmake it six slides" in done
+    assert backend.turns == ["steps:6"]  # taken in mid-turn: no extra turn afterwards
+
+
+async def test_a_copy_made_at_launch_is_told_to_the_user(backend):
+    manager = make_manager(backend)
+    reply = await manager.start("copied", "home", HOME, resume="sid-x")
+    assert reply == "I continued a copy. Task 1 (home) is done: answer to copied"
+    assert manager.task_holding("sid-x") is None  # the copy has its own ID; the original is free
+
+
+async def test_a_failed_task_names_the_follow_ups_it_never_passed_on(backend):
+    manager = make_manager(backend, reply_within=0.05)
+    await manager.start("failafter:0.3", "home", HOME)
+    await manager.reply(1, "add a trust score section")
+    manager._reply_within = 1.0
+    failed = await manager.check(1)
+    assert "failed: Claude Code finished, but its answer never reached me." in failed
+    assert "not passed on; send them again with reply_to_task: add a trust score section" in failed
+
+
+async def test_tasks_survive_a_restart_and_can_be_continued(backend, tmp_path):
+    state = tmp_path / "tasks.json"
+    first = make_manager(backend, state_file=state)
+    assert "is done" in await first.start("hello", "home", HOME, topic="CEO deck")
+    session_id = backend.sessions[0].session_id
+    await first.close()  # what a self-update's restart does
+
+    second = make_manager(backend, state_file=state)
+    reply = await second.reply(1, "add slide 6")
+    assert reply == 'Task 1 (home, "CEO deck") is done: answer to add slide 6'
+    assert backend.sessions[-1].resume == session_id and not backend.sessions[-1].fork
+    assert (await second.start("next", "home", HOME)).startswith("Task 2 ")
+
+
 async def test_tasks_run_in_parallel(backend):
     manager = make_manager(backend, reply_within=1.0)
     started = time.monotonic()
