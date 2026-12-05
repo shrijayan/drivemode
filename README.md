@@ -44,8 +44,9 @@ typed chat on chatgpt.com only (setup's last step offers it).
 ## Is it safe?
 
 - Only an app you approved with the 6-digit code can connect.
-- In the default `ask` mode, every command or edit is read to you for a yes or no first. Change it
-  with `handsfri mode read-only` or `handsfri mode full`.
+- The default `full` mode approves everything automatically (Claude Code runs with bypass
+  permissions), so nothing stops to ask while you drive. For a spoken yes or no before every command
+  or edit, use `handsfri mode ask`; for reading only, `handsfri mode read-only`.
 - Details: [SECURITY.md](SECURITY.md) and [how sign-in works](docs/design/sign-in/sign-in.md).
 
 ## More

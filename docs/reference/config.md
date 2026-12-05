@@ -12,7 +12,7 @@ bridge with a message naming the key.
 |---|---|---|
 | `public_url` | required | Connector URL, `https://<host>/mcp`. https and port 443 only (`http://localhost` allowed for testing). |
 | `agent` | `claude` | `claude`: real background sessions with your `claude` (SDK sessions when `claude` is not on PATH or the folder is untrusted). `claude-sdk`: always SDK sessions. |
-| `access_mode` | `ask` | `ask`, `read-only` or `full`; see [Access modes](#access-modes). Read for every new task. |
+| `access_mode` | `full` | `ask`, `read-only` or `full`; see [Access modes](#access-modes). Read for every new task. |
 | `tunnel` | `tailscale` | `tailscale`, `ngrok` or `none` (started by `run`). |
 | `home_dir` | your home folder | Where tasks that name no project run. |
 | `project_roots` | `[]` | Folders searched for spoken project names. |
@@ -33,9 +33,9 @@ Set during setup; change any time with `handsfri mode <mode>`. New tasks use the
 
 | Mode | What Claude Code may do |
 |---|---|
-| `ask` (default) | Read and search freely. Every command, edit or web request is read to you for a yes or no. |
+| `ask` | Read and search freely. Every command, edit or web request is read to you for a yes or no. |
 | `read-only` | Read and search only. |
-| `full` | Everything, approved automatically. |
+| `full` (default) | Everything, approved automatically: sessions run with `bypassPermissions` and nothing is asked by voice. |
 
 With `use_claude_settings`, your own Claude Code setup (settings, MCP servers, CLAUDE.md, skills) is
 loaded in `ask` and `full`, but `ask` always asks, even where your settings would allow a tool. How

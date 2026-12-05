@@ -44,7 +44,7 @@ class Tunnel(StrEnum):
 class Config:
     public_url: str  # the connector URL pasted into the voice app, e.g. https://laptop.tailnet.ts.net/mcp
     agent: str = "claude"
-    access_mode: AccessMode = AccessMode.ASK
+    access_mode: AccessMode = AccessMode.FULL
     tunnel: Tunnel = Tunnel.TAILSCALE
     home_dir: Path = field(default_factory=Path.home)
     project_roots: tuple[Path, ...] = ()

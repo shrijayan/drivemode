@@ -161,6 +161,30 @@ async def test_a_resumed_session_keeps_its_name(tmp_path):
     assert launch[launch.index("--resume") + 1] == "21b503b4"
 
 
+async def test_full_mode_takes_over_a_session_in_bypass_and_never_asks(tmp_path):
+    async def never_asked(prompt):
+        raise AssertionError("full mode must not ask")
+
+    backend, fake = make()
+    session = await backend.open_session(cwd=tmp_path, mode=AccessMode.FULL, ask_permission=never_asked, resume=SID)
+    bash = {"hook_event_name": "PreToolUse", "session_id": SID, "tool_name": "Bash", "tool_input": {"command": "rm x"}}
+
+    async def run_bash_then_finish():
+        await asyncio.sleep(0.05)
+        decision = await backend.handle_hook(bash)
+        await finish_with(backend, "done", delay=0)
+        return decision
+
+    _, decision = await asyncio.gather(session.run_turn("clean up"), run_bash_then_finish())
+    await asyncio.gather(session.run_turn("and again"), finish_with(backend, "ok"))
+    launch, _stop, follow_up = fake.calls[0], fake.calls[1], fake.calls[-1]
+    assert launch[launch.index("--permission-mode") + 1] == "bypassPermissions"
+    assert "--allow-dangerously-skip-permissions" in launch
+    assert launch[launch.index("--resume") + 1] == SID
+    assert decision["hookSpecificOutput"]["permissionDecision"] == "allow"
+    assert follow_up == ["claude", "--bg", "--resume", SID, "and again"]
+
+
 async def test_untrusted_folders_use_a_hidden_sdk_session(tmp_path):
     backend, fake = make(trusted=False)
     session = await backend.open_session(cwd=tmp_path, mode=AccessMode.ASK, ask_permission=ask_yes)
